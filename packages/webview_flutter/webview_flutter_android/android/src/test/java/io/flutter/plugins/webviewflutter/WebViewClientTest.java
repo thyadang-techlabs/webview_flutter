@@ -118,8 +118,9 @@ public class WebViewClientTest {
     final android.webkit.WebView webView = mock(WebView.class);
     final android.webkit.WebResourceRequest request = mock(WebResourceRequest.class);
     when(request.isForMainFrame()).thenReturn(false);
+    instance.setReturnValueForShouldOverrideUrlLoading(true);
 
-    assertFalse(instance.shouldOverrideUrlLoading(webView, request));
+    assertTrue(instance.shouldOverrideUrlLoading(webView, request));
     verify(mockApi).requestLoading(eq(instance), eq(webView), eq(request), any());
   }
 

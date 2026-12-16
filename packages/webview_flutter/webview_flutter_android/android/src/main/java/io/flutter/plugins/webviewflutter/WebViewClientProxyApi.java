@@ -72,10 +72,7 @@ public class WebViewClientProxyApi extends PigeonApiWebViewClient {
         @NonNull WebView view, @NonNull WebResourceRequest request) {
       api.getPigeonRegistrar()
           .runOnMainThread(() -> api.requestLoading(this, view, request, reply -> null));
-
-      // The client is only allowed to stop navigations that target the main frame because
-      // overridden URLs are passed to `loadUrl` and `loadUrl` cannot load a subframe.
-      return request.isForMainFrame() && returnValueForShouldOverrideUrlLoading;
+      return returnValueForShouldOverrideUrlLoading;
     }
 
     @Override

@@ -172,7 +172,7 @@ void main() {
     );
 
     test(
-      'onNavigationRequest from requestLoading should not be called when request is not for main frame',
+      'onNavigationRequest from requestLoading should be called when request is not for main frame',
       () {
         final androidNavigationDelegate = AndroidNavigationDelegate(_buildCreationParams());
 
@@ -197,7 +197,8 @@ void main() {
           ),
         );
 
-        expect(callbackNavigationRequest, isNull);
+        expect(callbackNavigationRequest, isNotNull);
+        expect(callbackNavigationRequest!.isMainFrame, false);
       },
     );
 
