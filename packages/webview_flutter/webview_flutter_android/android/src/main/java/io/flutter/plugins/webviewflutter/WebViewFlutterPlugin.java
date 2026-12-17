@@ -32,21 +32,12 @@ public class WebViewFlutterPlugin implements FlutterPlugin, ActivityAware {
   public void onAttachedToEngine(@NonNull FlutterPluginBinding binding) {
     pluginBinding = binding;
 
-    // 포크 main(2025-08-13) 동작 이식: FlutterAssets 사용이 실패하면 flutter_assets 고정 경로로 대체
-    FlutterAssetManager assetManager;
-    try {
-      assetManager =
-          new FlutterAssetManager.PluginBindingFlutterAssetManager(
-              binding.getApplicationContext().getAssets(), binding.getFlutterAssets());
-    } catch (Exception e) {
-      assetManager =
-          new FlutterAssetManager.LegacyFlutterAssetManager(
-              binding.getApplicationContext().getAssets(), "flutter_assets");
-    }
-
     proxyApiRegistrar =
         new ProxyApiRegistrar(
-            binding.getBinaryMessenger(), binding.getApplicationContext(), assetManager);
+            binding.getBinaryMessenger(),
+            binding.getApplicationContext(),
+            new FlutterAssetManager.PluginBindingFlutterAssetManager(
+                binding.getApplicationContext().getAssets(), binding.getFlutterAssets()));
 
     binding
         .getPlatformViewRegistry()
