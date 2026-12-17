@@ -769,6 +769,19 @@ class AndroidWebViewController extends PlatformWebViewController {
   /// destroyed. Settings other than the defaults of every controller, such as the
   /// JavaScript mode, are not inherited from the opener and must be set again.
   ///
+  /// Constraints:
+  ///
+  /// * Do not call `load*`, `loadRequest` or `loadHtmlString` on the new
+  ///   controller before the returned [Future] completes. A popup that already
+  ///   has navigation history is rejected and destroyed.
+  /// * If the callback throws or fails after a widget was mounted for the new
+  ///   window, the app must remove that widget itself, because the native
+  ///   `WebView` is destroyed.
+  /// * The app should apply its own timeout. A [Future] that never completes
+  ///   leaks the pending window.
+  /// * [setOnScrollPositionChange] is not supported on the controller of a new
+  ///   window.
+  ///
   /// Use [setOnCloseWindow] on the new controller to be notified when the page
   /// in the new window calls `window.close()`.
   ///

@@ -157,9 +157,19 @@ public class WebChromeClientProxyApi extends PigeonApiWebChromeClient {
           ResultCompat.asCompatCallback(
               reply -> {
                 if (reply.isFailure()) {
-                  api.getPigeonRegistrar()
-                      .logError(TAG, Objects.requireNonNull(reply.exceptionOrNull()));
-                  popup.destroy();
+                  rejectPopup(popup, resultMsg, Objects.requireNonNull(reply.exceptionOrNull()));
+                  return null;
+                }
+
+                // Chromium throws on the main thread if the popup already has history.
+                if (popup.copyBackForwardList().getSize() != 0) {
+                  rejectPopup(
+                      popup,
+                      resultMsg,
+                      new IllegalStateException(
+                          "The popup WebView was navigated before the onCreateWindow Future"
+                              + " completed. The app must not load into the popup before"
+                              + " completing the Future."));
                   return null;
                 }
 
@@ -170,6 +180,18 @@ public class WebChromeClientProxyApi extends PigeonApiWebChromeClient {
                 return null;
               }));
       return true;
+    }
+
+    /**
+     * Completes the contract of a returned-true onCreateWindow with no window, then destroys the
+     * popup.
+     */
+    private void rejectPopup(
+        @NonNull WebView popup, @NonNull Message resultMsg, @NonNull Throwable error) {
+      api.getPigeonRegistrar().logError(TAG, error);
+      ((WebView.WebViewTransport) resultMsg.obj).setWebView(null);
+      resultMsg.sendToTarget();
+      popup.destroy();
     }
 
     @Override

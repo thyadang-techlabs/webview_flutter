@@ -24,6 +24,7 @@ import android.webkit.GeolocationPermissions;
 import android.webkit.JsPromptResult;
 import android.webkit.JsResult;
 import android.webkit.PermissionRequest;
+import android.webkit.WebBackForwardList;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
@@ -283,6 +284,9 @@ public class WebChromeClientTest {
   @Test
   public void onCreateWindowWithOptInAttachesPopupToTransportOnSuccess() {
     final WebView popup = mock(WebView.class);
+    final WebBackForwardList history = mock(WebBackForwardList.class);
+    when(history.getSize()).thenReturn(0);
+    when(popup.copyBackForwardList()).thenReturn(history);
     final WebView view = mock(WebView.class);
     final WebChromeClientProxyApi mockApi = mock(WebChromeClientProxyApi.class);
     final ProxyApiRegistrar registrar = registrarCreatingPopup(popup);
@@ -302,6 +306,32 @@ public class WebChromeClientTest {
   }
 
   @Test
+  public void onCreateWindowWithOptInRejectsAlreadyNavigatedPopup() {
+    final WebView popup = mock(WebView.class);
+    final WebBackForwardList history = mock(WebBackForwardList.class);
+    when(history.getSize()).thenReturn(1);
+    when(popup.copyBackForwardList()).thenReturn(history);
+    final WebView view = mock(WebView.class);
+    final WebChromeClientProxyApi mockApi = mock(WebChromeClientProxyApi.class);
+    final ProxyApiRegistrar registrar = registrarCreatingPopup(popup);
+    when(mockApi.getPigeonRegistrar()).thenReturn(registrar);
+    final WebChromeClientImpl instance = new WebChromeClientImpl(mockApi);
+    instance.setReturnValueForOnCreateWindow(true);
+    final WebViewTransport transport = mock(WebViewTransport.class);
+    final Message message = mock(Message.class);
+    message.obj = transport;
+
+    instance.onCreateWindow(view, false, true, message);
+    ResultCompat.success(
+        Unit.INSTANCE, captureOnCreateWindowCallback(mockApi, instance, view, popup));
+
+    verify(transport, never()).setWebView(popup);
+    verify(transport, times(1)).setWebView(null);
+    verify(message, times(1)).sendToTarget();
+    verify(popup, times(1)).destroy();
+  }
+
+  @Test
   public void onCreateWindowWithOptInDestroysPopupOnFailure() throws Exception {
     final WebView popup = mock(WebView.class);
     final WebView view = mock(WebView.class);
@@ -311,14 +341,16 @@ public class WebChromeClientTest {
     final WebChromeClientImpl instance = new WebChromeClientImpl(mockApi);
     instance.setReturnValueForOnCreateWindow(true);
     final WebViewTransport transport = mock(WebViewTransport.class);
-    final Message message = new Message();
+    final Message message = mock(Message.class);
     message.obj = transport;
 
     instance.onCreateWindow(view, false, true, message);
     completeWithFailure(captureOnCreateWindowCallback(mockApi, instance, view, popup));
 
     verify(popup, times(1)).destroy();
-    verify(transport, never()).setWebView(any());
+    verify(transport, never()).setWebView(popup);
+    verify(transport, times(1)).setWebView(null);
+    verify(message, times(1)).sendToTarget();
   }
 
   @Test
