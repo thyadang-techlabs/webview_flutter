@@ -76,4 +76,21 @@ public abstract class FlutterAssetManager {
       return flutterAssets.getAssetFilePathByName(name);
     }
   }
+
+  /**
+   * 포크 main(2025-08-13) 동작 이식: FlutterAssets 조회가 실패할 때 사용하는 고정 경로 기반 대체 구현.
+   */
+  static class LegacyFlutterAssetManager extends FlutterAssetManager {
+    final String assetPath;
+
+    LegacyFlutterAssetManager(@NonNull AssetManager assetManager, @NonNull String assetPath) {
+      super(assetManager);
+      this.assetPath = assetPath;
+    }
+
+    @Override
+    public String getAssetFilePathByName(@NonNull String name) {
+      return assetPath + "/" + name;
+    }
+  }
 }
