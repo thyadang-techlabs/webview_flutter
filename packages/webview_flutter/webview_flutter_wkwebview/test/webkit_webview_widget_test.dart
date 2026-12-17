@@ -277,6 +277,8 @@ WebKitWebViewController createTestWebViewController() {
   PigeonOverrides.wKUIDelegate_new =
       ({
         dynamic onCreateWebView,
+        dynamic onCreateWindow,
+        dynamic webViewDidClose,
         dynamic requestMediaCapturePermission,
         dynamic runJavaScriptAlertPanel,
         dynamic runJavaScriptConfirmPanel,

@@ -148,7 +148,18 @@ class WebKitWebViewControllerCreationParams extends PlatformWebViewControllerCre
 /// An implementation of [PlatformWebViewController] with the WebKit api.
 class WebKitWebViewController extends PlatformWebViewController {
   /// Constructs a [WebKitWebViewController].
-  WebKitWebViewController(PlatformWebViewControllerCreationParams params)
+  WebKitWebViewController(PlatformWebViewControllerCreationParams params) : this._(params);
+
+  /// Creates a controller for a new window requested by the web content.
+  ///
+  /// The window wraps [nativeWebView] instead of creating a new native
+  /// `WKWebView`.
+  WebKitWebViewController._window(
+    WKWebView nativeWebView,
+    PlatformWebViewControllerCreationParams params,
+  ) : this._(params, PlatformWebView.fromNativeWebView(nativeWebView));
+
+  WebKitWebViewController._(PlatformWebViewControllerCreationParams params, [this._windowWebView])
     : super.implementation(
         params is WebKitWebViewControllerCreationParams
             ? params
@@ -156,19 +167,35 @@ class WebKitWebViewController extends PlatformWebViewController {
                 params,
               ),
       ) {
-    _webView.addObserver(_webView.nativeWebView, 'estimatedProgress', <KeyValueObservingOptions>[
-      KeyValueObservingOptions.newValue,
-    ]);
-    _webView.addObserver(_webView.nativeWebView, 'URL', <KeyValueObservingOptions>[
-      KeyValueObservingOptions.newValue,
-    ]);
+    // The native instance of a new window is created by the platform without a
+    // Dart `observeValue` callback, so the observers would never be delivered.
+    if (!_isWindow) {
+      _webView.addObserver(_webView.nativeWebView, 'estimatedProgress', <KeyValueObservingOptions>[
+        KeyValueObservingOptions.newValue,
+      ]);
+      _webView.addObserver(_webView.nativeWebView, 'URL', <KeyValueObservingOptions>[
+        KeyValueObservingOptions.newValue,
+      ]);
 
-    _webView.addObserver(_webView.nativeWebView, 'canGoBack', <KeyValueObservingOptions>[
-      KeyValueObservingOptions.newValue,
-    ]);
+      _webView.addObserver(_webView.nativeWebView, 'canGoBack', <KeyValueObservingOptions>[
+        KeyValueObservingOptions.newValue,
+      ]);
+    }
 
     final weakThis = WeakReference<WebKitWebViewController>(this);
     _uiDelegate = WKUIDelegate(
+      onCreateWindow: (_, _, WKWebView newWebView, _) {
+        final WebKitWebViewController? controller = weakThis.target;
+        final Future<void> Function(WebKitWebViewController window)? callback =
+            controller?._onCreateWindow;
+        if (controller == null || callback == null) {
+          return;
+        }
+        // WebKit needs the new web view synchronously, so the result of
+        // [callback] is not awaited.
+        unawaited(callback(WebKitWebViewController._window(newWebView, controller.params)));
+      },
+      webViewDidClose: (_, _) => weakThis.target?._onCloseWindow?.call(),
       onCreateWebView:
           (
             _,
@@ -276,39 +303,53 @@ class WebKitWebViewController extends PlatformWebViewController {
   static const String _onConsoleMessageChannelName = 'fltConsoleMessage';
 
   /// The WebKit WebView being controlled.
-  late final PlatformWebView _webView = PlatformWebView(
-    initialConfiguration: _webKitParams._configuration,
-    observeValue: withWeakReferenceTo(this, (WeakReference<WebKitWebViewController> weakReference) {
-      return (_, String? keyPath, NSObject? object, Map<KeyValueChangeKey, Object?>? change) async {
-        final WebKitWebViewController? controller = weakReference.target;
-        if (controller == null || change == null) {
-          return;
-        }
+  late final PlatformWebView _webView =
+      _windowWebView ??
+      PlatformWebView(
+        initialConfiguration: _webKitParams._configuration,
+        observeValue: withWeakReferenceTo(this, (
+          WeakReference<WebKitWebViewController> weakReference,
+        ) {
+          return (
+            _,
+            String? keyPath,
+            NSObject? object,
+            Map<KeyValueChangeKey, Object?>? change,
+          ) async {
+            final WebKitWebViewController? controller = weakReference.target;
+            if (controller == null || change == null) {
+              return;
+            }
 
-        switch (keyPath) {
-          case 'estimatedProgress':
-            final ProgressCallback? progressCallback =
-                controller._currentNavigationDelegate?._onProgress;
-            if (progressCallback != null) {
-              final progress = change[KeyValueChangeKey.newValue]! as double;
-              progressCallback((progress * 100).round());
+            switch (keyPath) {
+              case 'estimatedProgress':
+                final ProgressCallback? progressCallback =
+                    controller._currentNavigationDelegate?._onProgress;
+                if (progressCallback != null) {
+                  final progress = change[KeyValueChangeKey.newValue]! as double;
+                  progressCallback((progress * 100).round());
+                }
+              case 'URL':
+                final UrlChangeCallback? urlChangeCallback =
+                    controller._currentNavigationDelegate?._onUrlChange;
+                if (urlChangeCallback != null) {
+                  final url = change[KeyValueChangeKey.newValue] as URL?;
+                  urlChangeCallback(UrlChange(url: await url?.getAbsoluteString()));
+                }
+              case 'canGoBack':
+                if (controller._onCanGoBackChangeCallback != null) {
+                  final canGoBack = change[KeyValueChangeKey.newValue]! as bool;
+                  controller._onCanGoBackChangeCallback!(canGoBack);
+                }
             }
-          case 'URL':
-            final UrlChangeCallback? urlChangeCallback =
-                controller._currentNavigationDelegate?._onUrlChange;
-            if (urlChangeCallback != null) {
-              final url = change[KeyValueChangeKey.newValue] as URL?;
-              urlChangeCallback(UrlChange(url: await url?.getAbsoluteString()));
-            }
-          case 'canGoBack':
-            if (controller._onCanGoBackChangeCallback != null) {
-              final canGoBack = change[KeyValueChangeKey.newValue]! as bool;
-              controller._onCanGoBackChangeCallback!(canGoBack);
-            }
-        }
-      };
-    }),
-  );
+          };
+        }),
+      );
+
+  /// The web view created by the platform for a new window, if any.
+  final PlatformWebView? _windowWebView;
+
+  bool get _isWindow => _windowWebView != null;
 
   late final WKUIDelegate _uiDelegate;
 
@@ -323,6 +364,9 @@ class WebKitWebViewController extends PlatformWebViewController {
   void Function(bool)? _onCanGoBackChangeCallback;
   void Function(JavaScriptConsoleMessage)? _onConsoleMessageCallback;
   void Function(PlatformWebViewPermissionRequest)? _onPermissionRequestCallback;
+
+  Future<void> Function(WebKitWebViewController window)? _onCreateWindow;
+  void Function()? _onCloseWindow;
 
   Future<void> Function(JavaScriptAlertDialogRequest request)? _onJavaScriptAlertDialog;
   Future<bool> Function(JavaScriptConfirmDialogRequest request)? _onJavaScriptConfirmDialog;
@@ -418,6 +462,7 @@ class WebKitWebViewController extends PlatformWebViewController {
 
   @override
   Future<void> addJavaScriptChannel(JavaScriptChannelParams javaScriptChannelParams) async {
+    _throwIfWindow('addJavaScriptChannel');
     final String channelName = javaScriptChannelParams.name;
     if (_javaScriptChannelParams.containsKey(channelName)) {
       throw ArgumentError('A JavaScriptChannel with name `$channelName` already exists.');
@@ -450,6 +495,8 @@ class WebKitWebViewController extends PlatformWebViewController {
   @override
   Future<void> removeJavaScriptChannel(String javaScriptChannelName) async {
     assert(javaScriptChannelName.isNotEmpty);
+    // A new window never has channels of its own, so this can't reach the
+    // shared user content controller.
     if (!_javaScriptChannelParams.containsKey(javaScriptChannelName)) {
       return;
     }
@@ -634,6 +681,7 @@ class WebKitWebViewController extends PlatformWebViewController {
       return;
     }
 
+    _throwIfWindow('enableZoom');
     _zoomEnabled = enabled;
     if (enabled) {
       await _resetUserScripts();
@@ -660,6 +708,7 @@ class WebKitWebViewController extends PlatformWebViewController {
   Future<void> setOnConsoleMessage(
     void Function(JavaScriptConsoleMessage consoleMessage) onConsoleMessage,
   ) async {
+    _throwIfWindow('setOnConsoleMessage');
     _onConsoleMessageCallback = onConsoleMessage;
 
     // If channel name is already present, the callback is already registered.
@@ -750,6 +799,72 @@ class WebKitWebViewController extends PlatformWebViewController {
     } else {
       // TODO(stuartmorgan): Investigate doing this via JS instead.
       throw UnimplementedError('setOnScrollPositionChange is not implemented on macOS');
+    }
+  }
+
+  /// Sets the callback that receives a new window requested by the web content,
+  /// for example through `window.open` or a link with `target="_blank"`.
+  ///
+  /// [onCreateWindow] is called with a new [WebKitWebViewController] wrapping a
+  /// native `WKWebView` that keeps the connection to the opener page (such as
+  /// `window.opener`). The new web view is created with the configuration
+  /// provided by WebKit, which is shared with this web view.
+  ///
+  /// Unlike on Android, the new window starts loading immediately: WebKit needs
+  /// the new web view synchronously, so the [Future] returned by [onCreateWindow]
+  /// is not awaited. The callback reaches Dart asynchronously, so the first
+  /// navigation events of the window (for example `onPageStarted`) may already
+  /// have happened before a navigation delegate can be set. The app should
+  /// configure the controller (for example [setBackgroundColor] and a
+  /// navigation delegate) and mount it in a [WebViewWidget] as soon as it is
+  /// called. Errors of the returned [Future] are not handled, and the native
+  /// web view is kept even if the callback fails, so the app is responsible for
+  /// discarding the window.
+  ///
+  /// Constraints:
+  ///
+  /// * Windows opened by script without a user gesture are ignored by WebKit
+  ///   unless this web view was created with
+  ///   [WebKitWebViewControllerCreationParams.javaScriptCanOpenWindowsAutomatically]
+  ///   set to true and [setJavaScriptMode] was called.
+  /// * Settings other than the configuration shared with this web view, such as
+  ///   the navigation delegate, are not inherited and must be set again.
+  /// * A new window shares the user content controller with this web view, so
+  ///   [addJavaScriptChannel], [setOnConsoleMessage] and [enableZoom] (when it
+  ///   would change the zoom setting) throw an [UnsupportedError] on the
+  ///   controller of a new window. [removeJavaScriptChannel] does nothing
+  ///   there. This keeps the scripts of this web view intact.
+  /// * The progress, url change and can-go-back callbacks of the navigation
+  ///   delegate are not delivered for a new window.
+  ///
+  /// Use [setOnCloseWindow] on the new controller to be notified when the page
+  /// in the new window calls `window.close()`.
+  ///
+  /// If this is not set (or set to `null`), a new window is not created and its
+  /// first url is loaded in this web view instead (for frames other than the
+  /// main frame).
+  Future<void> setOnCreateWindow(
+    Future<void> Function(WebKitWebViewController window)? onCreateWindow,
+  ) async {
+    _onCreateWindow = onCreateWindow;
+    await _uiDelegate.setCreatesNewWindows(onCreateWindow != null);
+  }
+
+  /// Sets the callback that is notified when the web content in this web view
+  /// calls `window.close()`.
+  ///
+  /// This is mostly useful on the controller of a window received through
+  /// [setOnCreateWindow], so the app can remove the window from the screen.
+  Future<void> setOnCloseWindow(void Function()? onCloseWindow) async {
+    _onCloseWindow = onCloseWindow;
+  }
+
+  void _throwIfWindow(String method) {
+    if (_isWindow) {
+      throw UnsupportedError(
+        '$method is not supported on the controller of a new window because it '
+        'shares its user content controller with the opener.',
+      );
     }
   }
 

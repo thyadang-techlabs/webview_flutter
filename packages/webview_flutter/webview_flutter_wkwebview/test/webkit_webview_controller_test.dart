@@ -99,6 +99,8 @@ void main() {
           ({
             void Function(WKUIDelegate, WKWebView, WKWebViewConfiguration, WKNavigationAction)?
             onCreateWebView,
+            void Function(WKUIDelegate, WKWebView, WKWebView, WKNavigationAction)? onCreateWindow,
+            void Function(WKUIDelegate, WKWebView)? webViewDidClose,
             required Future<PermissionDecision> Function(
               WKUIDelegate,
               WKWebView,
@@ -118,6 +120,8 @@ void main() {
             return uiDelegate ??
                 CapturingUIDelegate(
                   onCreateWebView: onCreateWebView,
+                  onCreateWindow: onCreateWindow,
+                  webViewDidClose: webViewDidClose,
                   requestMediaCapturePermission: requestMediaCapturePermission,
                   runJavaScriptAlertPanel: runJavaScriptAlertPanel,
                   runJavaScriptConfirmPanel: runJavaScriptConfirmPanel,
@@ -1166,6 +1170,261 @@ void main() {
       verify(mockWebView.load(mockRequest));
     });
 
+    group('new windows', () {
+      late CapturingUIDelegate openerDelegate;
+      late WebKitWebViewController opener;
+      late MockUIViewWKWebView openerWebView;
+      late MockUIViewWKWebView popupWebView;
+      late WKNavigationAction navigationAction;
+
+      WebKitWebViewController? lastWindow;
+
+      setUp(() {
+        lastWindow = null;
+        openerWebView = MockUIViewWKWebView();
+        popupWebView = MockUIViewWKWebView();
+        navigationAction = WKNavigationAction.pigeon_detached(
+          request: MockURLRequest(),
+          targetFrame: WKFrameInfo.pigeon_detached(isMainFrame: false, request: MockURLRequest()),
+          navigationType: NavigationType.linkActivated,
+        );
+        opener = createControllerWithMocks(
+          createMockWebView: (_, {dynamic observeValue}) => openerWebView,
+        );
+        openerDelegate = CapturingUIDelegate.lastCreatedDelegate;
+      });
+
+      Future<WebKitWebViewController> openWindow() async {
+        await opener.setOnCreateWindow((WebKitWebViewController window) async {
+          lastWindow = window;
+        });
+        openerDelegate.onCreateWindow!(
+          openerDelegate,
+          openerWebView,
+          popupWebView,
+          navigationAction,
+        );
+        return lastWindow!;
+      }
+
+      test('createsNewWindows is never set by default', () {
+        expect(openerDelegate.createsNewWindowsCalls, isEmpty);
+      });
+
+      test('setOnCreateWindow enables new windows and null disables them', () async {
+        await opener.setOnCreateWindow((_) async {});
+        await opener.setOnCreateWindow(null);
+
+        expect(openerDelegate.createsNewWindowsCalls, <bool>[true, false]);
+      });
+
+      test('new window wraps the native web view given by WebKit', () async {
+        final WebKitWebViewController window = await openWindow();
+
+        await window.runJavaScript('popup');
+
+        verify(popupWebView.evaluateJavaScript('popup'));
+        verifyNever(openerWebView.evaluateJavaScript(any));
+      });
+
+      test('new window does not read the configuration of the opener params', () async {
+        // Only the opener's own creation reads it, a window must not create
+        // another native web view.
+        var createdWebViews = 0;
+        PigeonOverrides.uIViewWKWebView_new =
+            ({
+              required WKWebViewConfiguration initialConfiguration,
+              void Function(NSObject, String?, NSObject?, Map<KeyValueChangeKey, Object?>?)?
+              observeValue,
+            }) {
+              createdWebViews++;
+              return MockUIViewWKWebView();
+            };
+
+        await openWindow();
+
+        expect(createdWebViews, 0);
+      });
+
+      test('new window gets its own ui delegate on the new web view', () async {
+        await openWindow();
+
+        final CapturingUIDelegate windowDelegate = CapturingUIDelegate.lastCreatedDelegate;
+        expect(windowDelegate, isNot(same(openerDelegate)));
+        verify(popupWebView.setUIDelegate(windowDelegate));
+        expect(windowDelegate.createsNewWindowsCalls, isEmpty);
+      });
+
+      test('new window does not observe the native web view', () async {
+        await openWindow();
+
+        verifyNever(popupWebView.addObserver(any, any, any));
+      });
+
+      test('onCreateWindow is ignored without a callback', () {
+        openerDelegate.onCreateWindow!(
+          openerDelegate,
+          openerWebView,
+          popupWebView,
+          navigationAction,
+        );
+
+        expect(lastWindow, isNull);
+        verifyNever(popupWebView.load(any));
+      });
+
+      test('onCreateWebView still loads request in same window when opted in', () async {
+        await opener.setOnCreateWindow((_) async {});
+        final mockRequest = MockURLRequest();
+
+        openerDelegate.onCreateWebView!(
+          openerDelegate,
+          openerWebView,
+          MockWKWebViewConfiguration(),
+          WKNavigationAction.pigeon_detached(
+            request: mockRequest,
+            targetFrame: WKFrameInfo.pigeon_detached(isMainFrame: false, request: MockURLRequest()),
+            navigationType: NavigationType.linkActivated,
+          ),
+        );
+
+        verify(openerWebView.load(mockRequest));
+      });
+
+      test('onCreateWindow callback result is not awaited', () async {
+        final completer = Completer<void>();
+        await opener.setOnCreateWindow((WebKitWebViewController window) {
+          lastWindow = window;
+          return completer.future;
+        });
+
+        openerDelegate.onCreateWindow!(
+          openerDelegate,
+          openerWebView,
+          popupWebView,
+          navigationAction,
+        );
+
+        expect(lastWindow, isNotNull);
+        expect(completer.isCompleted, isFalse);
+      });
+
+      test('setOnCloseWindow callback is called when the window is closed', () async {
+        final WebKitWebViewController window = await openWindow();
+        var closed = 0;
+        await window.setOnCloseWindow(() => closed++);
+        final CapturingUIDelegate windowDelegate = CapturingUIDelegate.lastCreatedDelegate;
+
+        windowDelegate.webViewDidClose!(windowDelegate, popupWebView);
+
+        expect(closed, 1);
+      });
+
+      test('setOnCloseWindow null removes the callback', () async {
+        var closed = 0;
+        await opener.setOnCloseWindow(() => closed++);
+        await opener.setOnCloseWindow(null);
+
+        openerDelegate.webViewDidClose!(openerDelegate, openerWebView);
+
+        expect(closed, 0);
+      });
+
+      test('webViewDidClose does nothing without a callback', () {
+        expect(
+          () => openerDelegate.webViewDidClose!(openerDelegate, openerWebView),
+          returnsNormally,
+        );
+      });
+
+      test('new window supports navigation delegate, javascript and background color', () async {
+        final mockScrollView = MockUIScrollView();
+        final mockConfiguration = MockWKWebViewConfiguration();
+        final mockWebpagePreferences = MockWKWebpagePreferences();
+        when(popupWebView.scrollView).thenReturn(mockScrollView);
+        when(popupWebView.configuration).thenReturn(mockConfiguration);
+        when(mockConfiguration.getDefaultWebpagePreferences())
+            .thenAnswer((_) async => mockWebpagePreferences);
+        final WebKitWebViewController window = await openWindow();
+        PigeonOverrides.wKNavigationDelegate_new = CapturingNavigationDelegate.new;
+        final navigationDelegate = WebKitNavigationDelegate(
+          const WebKitNavigationDelegateCreationParams(),
+        );
+
+        PigeonOverrides.uIColor_new = ({
+          required double red,
+          required double green,
+          required double blue,
+          required double alpha,
+          dynamic observeValue,
+        }) => UIColor.pigeon_detached();
+
+        await window.setPlatformNavigationDelegate(navigationDelegate);
+        await window.setBackgroundColor(Colors.transparent);
+
+        verify(popupWebView.setNavigationDelegate(CapturingNavigationDelegate.lastCreatedDelegate));
+        verify(popupWebView.setOpaque(false));
+
+        await window.setJavaScriptMode(JavaScriptMode.unrestricted);
+
+        verify(mockWebpagePreferences.setAllowsContentJavaScript(true));
+      });
+
+      test('addJavaScriptChannel throws UnsupportedError on a new window', () async {
+        final WebKitWebViewController window = await openWindow();
+
+        expect(
+          () => window.addJavaScriptChannel(
+            JavaScriptChannelParams(name: 'a', onMessageReceived: (_) {}),
+          ),
+          throwsUnsupportedError,
+        );
+      });
+
+      test('setOnConsoleMessage throws UnsupportedError on a new window', () async {
+        final WebKitWebViewController window = await openWindow();
+
+        expect(() => window.setOnConsoleMessage((_) {}), throwsUnsupportedError);
+      });
+
+      test('enableZoom changes throw UnsupportedError on a new window', () async {
+        final WebKitWebViewController window = await openWindow();
+
+        expect(() => window.enableZoom(false), throwsUnsupportedError);
+      });
+
+      test('enableZoom(true) is a no-op on a new window', () async {
+        final WebKitWebViewController window = await openWindow();
+
+        await window.enableZoom(true);
+      });
+
+      test('removeJavaScriptChannel does not touch the shared user scripts', () async {
+        final mockUserContentController = MockWKUserContentController();
+        PigeonOverrides.pigeon_reset();
+        final WebKitWebViewController controller = createControllerWithMocks(
+          mockUserContentController: mockUserContentController,
+          createMockWebView: (_, {dynamic observeValue}) => openerWebView,
+        );
+        final CapturingUIDelegate delegate = CapturingUIDelegate.lastCreatedDelegate;
+        await controller.setOnCreateWindow((WebKitWebViewController window) async {
+          lastWindow = window;
+        });
+        delegate.onCreateWindow!(delegate, openerWebView, popupWebView, navigationAction);
+
+        await lastWindow!.removeJavaScriptChannel('a');
+
+        verifyZeroInteractions(mockUserContentController);
+      });
+
+      test('opener can still use channels and zoom', () async {
+        await opener.enableZoom(false);
+        await opener.addJavaScriptChannel(
+          JavaScriptChannelParams(name: 'a', onMessageReceived: (_) {}),
+        );
+      });
+    });
+
     test(
       'setPlatformNavigationDelegate onProgress can be changed by the WebKitNavigationDelegate',
       () async {
@@ -1819,6 +2078,8 @@ class CapturingNavigationDelegate extends WKNavigationDelegate {
 class CapturingUIDelegate extends WKUIDelegate {
   CapturingUIDelegate({
     super.onCreateWebView,
+    super.onCreateWindow,
+    super.webViewDidClose,
     required super.requestMediaCapturePermission,
     super.runJavaScriptAlertPanel,
     required super.runJavaScriptConfirmPanel,
@@ -1827,6 +2088,15 @@ class CapturingUIDelegate extends WKUIDelegate {
   }) : super.pigeon_detached() {
     lastCreatedDelegate = this;
   }
+
+  /// Every value passed to [setCreatesNewWindows], in order.
+  final List<bool> createsNewWindowsCalls = <bool>[];
+
+  @override
+  Future<void> setCreatesNewWindows(bool value) async {
+    createsNewWindowsCalls.add(value);
+  }
+
   static CapturingUIDelegate lastCreatedDelegate = CapturingUIDelegate(
     requestMediaCapturePermission: (_, _, _, _, _) async {
       return PermissionDecision.deny;
