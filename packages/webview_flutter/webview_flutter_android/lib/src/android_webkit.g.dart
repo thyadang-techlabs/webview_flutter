@@ -199,6 +199,15 @@ class PigeonOverrides {
       String defaultValue,
     )?
     onJsPrompt,
+    Future<void> Function(
+      WebChromeClient pigeon_instance,
+      WebView webView,
+      WebView newWebView,
+      bool isDialog,
+      bool isUserGesture,
+    )?
+    onCreateWindow,
+    void Function(WebChromeClient pigeon_instance, WebView window)? onCloseWindow,
   })?
   webChromeClient_new;
 
@@ -4171,6 +4180,15 @@ class WebChromeClient extends PigeonInternalProxyApiBaseClass {
       String defaultValue,
     )?
     onJsPrompt,
+    Future<void> Function(
+      WebChromeClient pigeon_instance,
+      WebView webView,
+      WebView newWebView,
+      bool isDialog,
+      bool isUserGesture,
+    )?
+    onCreateWindow,
+    void Function(WebChromeClient pigeon_instance, WebView window)? onCloseWindow,
   }) {
     if (PigeonOverrides.webChromeClient_new != null) {
       return PigeonOverrides.webChromeClient_new!(
@@ -4185,6 +4203,8 @@ class WebChromeClient extends PigeonInternalProxyApiBaseClass {
         onJsAlert: onJsAlert,
         onJsConfirm: onJsConfirm,
         onJsPrompt: onJsPrompt,
+        onCreateWindow: onCreateWindow,
+        onCloseWindow: onCloseWindow,
       );
     }
     return WebChromeClient.pigeon_new(
@@ -4201,6 +4221,8 @@ class WebChromeClient extends PigeonInternalProxyApiBaseClass {
       onJsAlert: onJsAlert,
       onJsConfirm: onJsConfirm,
       onJsPrompt: onJsPrompt,
+      onCreateWindow: onCreateWindow,
+      onCloseWindow: onCloseWindow,
     );
   }
 
@@ -4219,6 +4241,8 @@ class WebChromeClient extends PigeonInternalProxyApiBaseClass {
     this.onJsAlert,
     required this.onJsConfirm,
     this.onJsPrompt,
+    this.onCreateWindow,
+    this.onCloseWindow,
   }) {
     final int pigeonVar_instanceIdentifier = pigeon_instanceManager.addDartCreatedInstance(this);
     final _PigeonInternalProxyApiBaseCodec pigeonChannelCodec = _pigeonVar_codecWebChromeClient;
@@ -4259,6 +4283,8 @@ class WebChromeClient extends PigeonInternalProxyApiBaseClass {
     this.onJsAlert,
     required this.onJsConfirm,
     this.onJsPrompt,
+    this.onCreateWindow,
+    this.onCloseWindow,
   });
 
   late final _PigeonInternalProxyApiBaseCodec _pigeonVar_codecWebChromeClient =
@@ -4537,6 +4563,61 @@ class WebChromeClient extends PigeonInternalProxyApiBaseClass {
   )?
   onJsPrompt;
 
+  /// Request the host application to create a new window.
+  ///
+  /// The popup [newWebView] must not start loading until the returned Future
+  /// completes. If the Future fails, the popup is destroyed.
+  ///
+  /// Requires `setSynchronousReturnValueForOnCreateWindow` to be true.
+  ///
+  /// For the associated Native object to be automatically garbage collected,
+  /// it is required that the implementation of this `Function` doesn't have a
+  /// strong reference to the encapsulating class instance. When this `Function`
+  /// references a non-local variable, it is strongly recommended to access it
+  /// with a `WeakReference`:
+  ///
+  /// ```dart
+  /// final WeakReference weakMyVariable = WeakReference(myVariable);
+  /// final WebChromeClient instance = WebChromeClient(
+  ///  onCreateWindow: (WebChromeClient pigeon_instance, ...) {
+  ///    print(weakMyVariable?.target);
+  ///  },
+  /// );
+  /// ```
+  ///
+  /// Alternatively, [PigeonInstanceManager.removeWeakReference] can be used to
+  /// release the associated Native object manually.
+  final Future<void> Function(
+    WebChromeClient pigeon_instance,
+    WebView webView,
+    WebView newWebView,
+    bool isDialog,
+    bool isUserGesture,
+  )?
+  onCreateWindow;
+
+  /// Notify the host application to close the given WebView and remove it from
+  /// the view system if necessary.
+  ///
+  /// For the associated Native object to be automatically garbage collected,
+  /// it is required that the implementation of this `Function` doesn't have a
+  /// strong reference to the encapsulating class instance. When this `Function`
+  /// references a non-local variable, it is strongly recommended to access it
+  /// with a `WeakReference`:
+  ///
+  /// ```dart
+  /// final WeakReference weakMyVariable = WeakReference(myVariable);
+  /// final WebChromeClient instance = WebChromeClient(
+  ///  onCloseWindow: (WebChromeClient pigeon_instance, ...) {
+  ///    print(weakMyVariable?.target);
+  ///  },
+  /// );
+  /// ```
+  ///
+  /// Alternatively, [PigeonInstanceManager.removeWeakReference] can be used to
+  /// release the associated Native object manually.
+  final void Function(WebChromeClient pigeon_instance, WebView window)? onCloseWindow;
+
   static void pigeon_setUpMessageHandlers({
     bool pigeon_clearHandlers = false,
     BinaryMessenger? pigeon_binaryMessenger,
@@ -4583,6 +4664,15 @@ class WebChromeClient extends PigeonInternalProxyApiBaseClass {
       String defaultValue,
     )?
     onJsPrompt,
+    Future<void> Function(
+      WebChromeClient pigeon_instance,
+      WebView webView,
+      WebView newWebView,
+      bool isDialog,
+      bool isUserGesture,
+    )?
+    onCreateWindow,
+    void Function(WebChromeClient pigeon_instance, WebView window)? onCloseWindow,
   }) {
     final _PigeonInternalProxyApiBaseCodec pigeonChannelCodec = _PigeonInternalProxyApiBaseCodec(
       pigeon_instanceManager ?? PigeonInstanceManager.instance,
@@ -4933,6 +5023,72 @@ class WebChromeClient extends PigeonInternalProxyApiBaseClass {
         });
       }
     }
+
+    {
+      final pigeonVar_channel = BasicMessageChannel<Object?>(
+        'dev.flutter.pigeon.webview_flutter_android.WebChromeClient.onCreateWindow',
+        pigeonChannelCodec,
+        binaryMessenger: binaryMessenger,
+      );
+      if (pigeon_clearHandlers) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          final List<Object?> args = message! as List<Object?>;
+          final WebChromeClient arg_pigeon_instance = args[0]! as WebChromeClient;
+          final WebView arg_webView = args[1]! as WebView;
+          final WebView arg_newWebView = args[2]! as WebView;
+          final bool arg_isDialog = args[3]! as bool;
+          final bool arg_isUserGesture = args[4]! as bool;
+          try {
+            await (onCreateWindow ?? arg_pigeon_instance.onCreateWindow)?.call(
+              arg_pigeon_instance,
+              arg_webView,
+              arg_newWebView,
+              arg_isDialog,
+              arg_isUserGesture,
+            );
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          } catch (e) {
+            return wrapResponse(
+              error: PlatformException(code: 'error', message: e.toString()),
+            );
+          }
+        });
+      }
+    }
+
+    {
+      final pigeonVar_channel = BasicMessageChannel<Object?>(
+        'dev.flutter.pigeon.webview_flutter_android.WebChromeClient.onCloseWindow',
+        pigeonChannelCodec,
+        binaryMessenger: binaryMessenger,
+      );
+      if (pigeon_clearHandlers) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          final List<Object?> args = message! as List<Object?>;
+          final WebChromeClient arg_pigeon_instance = args[0]! as WebChromeClient;
+          final WebView arg_window = args[1]! as WebView;
+          try {
+            (onCloseWindow ?? arg_pigeon_instance.onCloseWindow)?.call(
+              arg_pigeon_instance,
+              arg_window,
+            );
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          } catch (e) {
+            return wrapResponse(
+              error: PlatformException(code: 'error', message: e.toString()),
+            );
+          }
+        });
+      }
+    }
   }
 
   /// Sets the required synchronous return value for the Java method,
@@ -5082,6 +5238,33 @@ class WebChromeClient extends PigeonInternalProxyApiBaseClass {
     _extractReplyValueOrThrow(pigeonVar_replyList, pigeonVar_channelName, isNullValid: true);
   }
 
+  /// Sets the required synchronous return value for the Java method,
+  /// `WebChromeClient.onCreateWindow(...)`.
+  ///
+  /// Setting this to true indicates that all new window requests should be
+  /// handled by `onCreateWindow`. Otherwise, the client will use the default
+  /// handling, which loads the first url of the new window in the original
+  /// WebView, and `onCreateWindow` will be ignored.
+  ///
+  /// Requires `onCreateWindow` to be nonnull.
+  ///
+  /// Defaults to false.
+  Future<void> setSynchronousReturnValueForOnCreateWindow(bool value) async {
+    final _PigeonInternalProxyApiBaseCodec pigeonChannelCodec = _pigeonVar_codecWebChromeClient;
+    final BinaryMessenger? pigeonVar_binaryMessenger = pigeon_binaryMessenger;
+    const pigeonVar_channelName =
+        'dev.flutter.pigeon.webview_flutter_android.WebChromeClient.setSynchronousReturnValueForOnCreateWindow';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[this, value]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(pigeonVar_replyList, pigeonVar_channelName, isNullValid: true);
+  }
+
   @override
   WebChromeClient pigeon_copy() {
     return WebChromeClient.pigeon_detached(
@@ -5098,6 +5281,8 @@ class WebChromeClient extends PigeonInternalProxyApiBaseClass {
       onJsAlert: onJsAlert,
       onJsConfirm: onJsConfirm,
       onJsPrompt: onJsPrompt,
+      onCreateWindow: onCreateWindow,
+      onCloseWindow: onCloseWindow,
     );
   }
 }

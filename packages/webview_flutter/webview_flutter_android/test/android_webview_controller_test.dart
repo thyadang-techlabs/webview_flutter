@@ -88,6 +88,15 @@ void main() {
         String,
       )?
       onJsPrompt,
+      Future<void> Function(
+        android_webview.WebChromeClient,
+        android_webview.WebView,
+        android_webview.WebView,
+        bool,
+        bool,
+      )?
+      onCreateWindow,
+      void Function(android_webview.WebChromeClient, android_webview.WebView)? onCloseWindow,
     })?
     createWebChromeClient,
     android_webview.WebView? mockWebView,
@@ -151,6 +160,15 @@ void main() {
             String,
           )?
           onJsPrompt,
+          Future<void> Function(
+            android_webview.WebChromeClient,
+            android_webview.WebView,
+            android_webview.WebView,
+            bool,
+            bool,
+          )?
+          onCreateWindow,
+          void Function(android_webview.WebChromeClient, android_webview.WebView)? onCloseWindow,
         }) => MockWebChromeClient();
     android_webview.PigeonOverrides.webView_new =
         ({
@@ -830,6 +848,8 @@ void main() {
       final AndroidWebViewController controller = createControllerWithMocks(
         createWebChromeClient:
             ({
+              dynamic onCreateWindow,
+              dynamic onCloseWindow,
               dynamic onProgressChanged,
               Future<List<String>> Function(
                 android_webview.WebChromeClient,
@@ -891,6 +911,8 @@ void main() {
       final AndroidWebViewController controller = createControllerWithMocks(
         createWebChromeClient:
             ({
+              dynamic onCreateWindow,
+              dynamic onCloseWindow,
               dynamic onProgressChanged,
               dynamic onShowFileChooser,
               void Function(
@@ -961,6 +983,8 @@ void main() {
       final AndroidWebViewController controller = createControllerWithMocks(
         createWebChromeClient:
             ({
+              dynamic onCreateWindow,
+              dynamic onCloseWindow,
               dynamic onProgressChanged,
               dynamic onShowFileChooser,
               dynamic onGeolocationPermissionsShowPrompt,
@@ -1020,6 +1044,8 @@ void main() {
       final AndroidWebViewController controller = createControllerWithMocks(
         createWebChromeClient:
             ({
+              dynamic onCreateWindow,
+              dynamic onCloseWindow,
               dynamic onProgressChanged,
               dynamic onShowFileChooser,
               dynamic onGeolocationPermissionsShowPrompt,
@@ -1081,6 +1107,8 @@ void main() {
         final AndroidWebViewController controller = createControllerWithMocks(
           createWebChromeClient:
               ({
+                dynamic onCreateWindow,
+                dynamic onCloseWindow,
                 dynamic onProgressChanged,
                 dynamic onShowFileChooser,
                 dynamic onGeolocationPermissionsShowPrompt,
@@ -1139,6 +1167,8 @@ void main() {
         final AndroidWebViewController controller = createControllerWithMocks(
           createWebChromeClient:
               ({
+                dynamic onCreateWindow,
+                dynamic onCloseWindow,
                 dynamic onProgressChanged,
                 dynamic onShowFileChooser,
                 dynamic onGeolocationPermissionsShowPrompt,
@@ -1187,6 +1217,8 @@ void main() {
         final AndroidWebViewController controller = createControllerWithMocks(
           createWebChromeClient:
               ({
+                dynamic onCreateWindow,
+                dynamic onCloseWindow,
                 dynamic onProgressChanged,
                 dynamic onShowFileChooser,
                 dynamic onGeolocationPermissionsShowPrompt,
@@ -1245,6 +1277,8 @@ void main() {
         final AndroidWebViewController controller = createControllerWithMocks(
           createWebChromeClient:
               ({
+                dynamic onCreateWindow,
+                dynamic onCloseWindow,
                 dynamic onProgressChanged,
                 dynamic onShowFileChooser,
                 dynamic onGeolocationPermissionsShowPrompt,
@@ -1308,6 +1342,8 @@ void main() {
       final AndroidWebViewController controller = createControllerWithMocks(
         createWebChromeClient:
             ({
+              dynamic onCreateWindow,
+              dynamic onCloseWindow,
               dynamic onProgressChanged,
               dynamic onShowFileChooser,
               dynamic onGeolocationPermissionsShowPrompt,
@@ -2197,6 +2233,8 @@ void main() {
       final AndroidWebViewController controller = createControllerWithMocks(
         createWebChromeClient:
             ({
+              dynamic onCreateWindow,
+              dynamic onCloseWindow,
               dynamic onProgressChanged,
               dynamic onShowFileChooser,
               dynamic onGeolocationPermissionsShowPrompt,
@@ -2506,6 +2544,8 @@ class TestWebChromeClient extends android_webview.WebChromeClient {
     super.onJsAlert,
     required super.onJsConfirm,
     super.onJsPrompt,
+    super.onCreateWindow,
+    super.onCloseWindow,
   }) : super.pigeon_detached();
 }
 

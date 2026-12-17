@@ -4173,6 +4173,24 @@ abstract class PigeonApiWebChromeClient(
       value: Boolean
   )
 
+  /**
+   * Sets the required synchronous return value for the Java method,
+   * `WebChromeClient.onCreateWindow(...)`.
+   *
+   * Setting this to true indicates that all new window requests should be handled by
+   * `onCreateWindow`. Otherwise, the client will use the default handling, which loads the first url
+   * of the new window in the original WebView, and `onCreateWindow` will be ignored.
+   *
+   * Requires `onCreateWindow` to be nonnull.
+   *
+   * Defaults to false.
+   */
+  abstract fun setSynchronousReturnValueForOnCreateWindow(
+      pigeon_instance:
+          io.flutter.plugins.webviewflutter.WebChromeClientProxyApi.WebChromeClientImpl,
+      value: Boolean
+  )
+
   companion object {
     @Suppress("LocalVariableName")
     fun setUpMessageHandlers(binaryMessenger: BinaryMessenger, api: PigeonApiWebChromeClient?) {
@@ -4321,6 +4339,32 @@ abstract class PigeonApiWebChromeClient(
             val wrapped: List<Any?> =
                 try {
                   api.setSynchronousReturnValueForOnJsPrompt(pigeon_instanceArg, valueArg)
+                  listOf(null)
+                } catch (exception: Throwable) {
+                  AndroidWebkitLibraryPigeonUtils.wrapError(exception)
+                }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel =
+            BasicMessageChannel<Any?>(
+                binaryMessenger,
+                "dev.flutter.pigeon.webview_flutter_android.WebChromeClient.setSynchronousReturnValueForOnCreateWindow",
+                codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val pigeon_instanceArg =
+                args[0]
+                    as io.flutter.plugins.webviewflutter.WebChromeClientProxyApi.WebChromeClientImpl
+            val valueArg = args[1] as Boolean
+            val wrapped: List<Any?> =
+                try {
+                  api.setSynchronousReturnValueForOnCreateWindow(pigeon_instanceArg, valueArg)
                   listOf(null)
                 } catch (exception: Throwable) {
                   AndroidWebkitLibraryPigeonUtils.wrapError(exception)
@@ -4834,6 +4878,99 @@ abstract class PigeonApiWebChromeClient(
         } else {
           val output = it[0] as String?
           callback(Result.success(output))
+        }
+      } else {
+        callback(Result.failure(AndroidWebkitLibraryPigeonUtils.createConnectionError(channelName)))
+      }
+    }
+  }
+
+  /**
+   * Request the host application to create a new window.
+   *
+   * The popup [newWebView] must not start loading until the returned Future completes. If the
+   * Future fails, the popup is destroyed.
+   *
+   * Requires `setSynchronousReturnValueForOnCreateWindow` to be true.
+   */
+  fun onCreateWindow(
+      pigeon_instanceArg:
+          io.flutter.plugins.webviewflutter.WebChromeClientProxyApi.WebChromeClientImpl,
+      webViewArg: android.webkit.WebView,
+      newWebViewArg: android.webkit.WebView,
+      isDialogArg: Boolean,
+      isUserGestureArg: Boolean,
+      callback: (Result<Unit>) -> Unit
+  ) {
+    if (pigeonRegistrar.ignoreCallsToDart) {
+      callback(
+          Result.failure(
+              AndroidWebKitError("ignore-calls-error", "Calls to Dart are being ignored.", "")))
+      return
+    } else if (!pigeonRegistrar.instanceManager.containsInstance(pigeon_instanceArg)) {
+      callback(
+          Result.failure(
+              AndroidWebKitError(
+                  "missing-instance-error",
+                  "Callback to `WebChromeClient.onCreateWindow` failed because native instance was not in the instance manager.",
+                  "")))
+      return
+    }
+    val binaryMessenger = pigeonRegistrar.binaryMessenger
+    val codec = pigeonRegistrar.codec
+    val channelName = "dev.flutter.pigeon.webview_flutter_android.WebChromeClient.onCreateWindow"
+    val channel = BasicMessageChannel<Any?>(binaryMessenger, channelName, codec)
+    channel.send(listOf(pigeon_instanceArg, webViewArg, newWebViewArg, isDialogArg, isUserGestureArg)) {
+      if (it is List<*>) {
+        if (it.size > 1) {
+          callback(
+              Result.failure(
+                  AndroidWebKitError(it[0] as String, it[1] as String, it[2] as String?)))
+        } else {
+          callback(Result.success(Unit))
+        }
+      } else {
+        callback(Result.failure(AndroidWebkitLibraryPigeonUtils.createConnectionError(channelName)))
+      }
+    }
+  }
+
+  /**
+   * Notify the host application to close the given WebView and remove it from the view system if
+   * necessary.
+   */
+  fun onCloseWindow(
+      pigeon_instanceArg:
+          io.flutter.plugins.webviewflutter.WebChromeClientProxyApi.WebChromeClientImpl,
+      windowArg: android.webkit.WebView,
+      callback: (Result<Unit>) -> Unit
+  ) {
+    if (pigeonRegistrar.ignoreCallsToDart) {
+      callback(
+          Result.failure(
+              AndroidWebKitError("ignore-calls-error", "Calls to Dart are being ignored.", "")))
+      return
+    } else if (!pigeonRegistrar.instanceManager.containsInstance(pigeon_instanceArg)) {
+      callback(
+          Result.failure(
+              AndroidWebKitError(
+                  "missing-instance-error",
+                  "Callback to `WebChromeClient.onCloseWindow` failed because native instance was not in the instance manager.",
+                  "")))
+      return
+    }
+    val binaryMessenger = pigeonRegistrar.binaryMessenger
+    val codec = pigeonRegistrar.codec
+    val channelName = "dev.flutter.pigeon.webview_flutter_android.WebChromeClient.onCloseWindow"
+    val channel = BasicMessageChannel<Any?>(binaryMessenger, channelName, codec)
+    channel.send(listOf(pigeon_instanceArg, windowArg)) {
+      if (it is List<*>) {
+        if (it.size > 1) {
+          callback(
+              Result.failure(
+                  AndroidWebKitError(it[0] as String, it[1] as String, it[2] as String?)))
+        } else {
+          callback(Result.success(Unit))
         }
       } else {
         callback(Result.failure(AndroidWebkitLibraryPigeonUtils.createConnectionError(channelName)))

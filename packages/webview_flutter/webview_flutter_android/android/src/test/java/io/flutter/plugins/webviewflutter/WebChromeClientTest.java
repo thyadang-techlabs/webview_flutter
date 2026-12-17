@@ -4,13 +4,16 @@
 
 package io.flutter.plugins.webviewflutter;
 
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import android.net.Uri;
@@ -27,6 +30,9 @@ import android.webkit.WebView;
 import android.webkit.WebView.WebViewTransport;
 import android.webkit.WebViewClient;
 import io.flutter.plugins.webviewflutter.WebChromeClientProxyApi.WebChromeClientImpl;
+import kotlin.Result;
+import kotlin.Unit;
+import kotlin.jvm.functions.Function1;
 import org.junit.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -213,5 +219,116 @@ public class WebChromeClientTest {
 
     verify(mockApi)
         .onJsPrompt(eq(instance), eq(webView), eq(url), eq(message), eq(defaultValue), any());
+  }
+
+  /** Registrar whose WebView api creates {@code popup} as the new window. */
+  private static ProxyApiRegistrar registrarCreatingPopup(WebView popup) {
+    final ProxyApiRegistrar mockRegistrar = mock(ProxyApiRegistrar.class);
+    final WebViewProxyApi mockWebViewApi = mock(WebViewProxyApi.class);
+    when(mockWebViewApi.pigeon_defaultConstructor()).thenReturn(popup);
+    when(mockRegistrar.getPigeonApiWebView()).thenReturn(mockWebViewApi);
+    return mockRegistrar;
+  }
+
+  @SuppressWarnings("unchecked")
+  private static Function1<Result<Unit>, Unit> captureOnCreateWindowCallback(
+      WebChromeClientProxyApi mockApi, WebChromeClientImpl instance, WebView view, WebView popup) {
+    final ArgumentCaptor<Function1<Result<Unit>, Unit>> captor =
+        ArgumentCaptor.forClass(Function1.class);
+    verify(mockApi)
+        .onCreateWindow(eq(instance), eq(view), eq(popup), eq(false), eq(true), captor.capture());
+    return captor.getValue();
+  }
+
+  @SuppressWarnings({"unchecked", "rawtypes"})
+  private static void completeWithFailure(Function1<Result<Unit>, Unit> callback)
+      throws Exception {
+    final Object failure = kotlin.ResultKt.createFailure(new RuntimeException("failed"));
+    final Object boxed =
+        Result.class.getDeclaredMethod("box-impl", Object.class).invoke(null, failure);
+    ((Function1<Object, Unit>) (Function1) callback).invoke(boxed);
+  }
+
+  @Test
+  public void onCreateWindowWithoutOptInUsesDefaultHandlingAndDoesNotCallDart() {
+    final WebChromeClientProxyApi mockApi = mock(WebChromeClientProxyApi.class);
+    final WebChromeClientImpl instance = new WebChromeClientImpl(mockApi);
+    final Message message = new Message();
+    message.obj = mock(WebViewTransport.class);
+
+    // Without a WebViewClient the secure default path declines to create a window.
+    assertFalse(instance.onCreateWindow(mock(WebView.class), false, true, message));
+    verifyNoInteractions(mockApi);
+  }
+
+  @Test
+  public void onCreateWindowWithOptInAsksDartAndDoesNotAttachPopupBeforeReply() {
+    final WebView popup = mock(WebView.class);
+    final WebView view = mock(WebView.class);
+    final WebChromeClientProxyApi mockApi = mock(WebChromeClientProxyApi.class);
+    final ProxyApiRegistrar registrar = registrarCreatingPopup(popup);
+    when(mockApi.getPigeonRegistrar()).thenReturn(registrar);
+    final WebChromeClientImpl instance = new WebChromeClientImpl(mockApi);
+    instance.setReturnValueForOnCreateWindow(true);
+    final WebViewTransport transport = mock(WebViewTransport.class);
+    final Message message = new Message();
+    message.obj = transport;
+
+    assertTrue(instance.onCreateWindow(view, false, true, message));
+
+    captureOnCreateWindowCallback(mockApi, instance, view, popup);
+    verify(transport, never()).setWebView(any());
+  }
+
+  @Test
+  public void onCreateWindowWithOptInAttachesPopupToTransportOnSuccess() {
+    final WebView popup = mock(WebView.class);
+    final WebView view = mock(WebView.class);
+    final WebChromeClientProxyApi mockApi = mock(WebChromeClientProxyApi.class);
+    final ProxyApiRegistrar registrar = registrarCreatingPopup(popup);
+    when(mockApi.getPigeonRegistrar()).thenReturn(registrar);
+    final WebChromeClientImpl instance = new WebChromeClientImpl(mockApi);
+    instance.setReturnValueForOnCreateWindow(true);
+    final WebViewTransport transport = mock(WebViewTransport.class);
+    final Message message = new Message();
+    message.obj = transport;
+
+    instance.onCreateWindow(view, false, true, message);
+    ResultCompat.success(
+        Unit.INSTANCE, captureOnCreateWindowCallback(mockApi, instance, view, popup));
+
+    verify(transport).setWebView(popup);
+    verify(popup, never()).destroy();
+  }
+
+  @Test
+  public void onCreateWindowWithOptInDestroysPopupOnFailure() throws Exception {
+    final WebView popup = mock(WebView.class);
+    final WebView view = mock(WebView.class);
+    final ProxyApiRegistrar registrar = registrarCreatingPopup(popup);
+    final WebChromeClientProxyApi mockApi = mock(WebChromeClientProxyApi.class);
+    when(mockApi.getPigeonRegistrar()).thenReturn(registrar);
+    final WebChromeClientImpl instance = new WebChromeClientImpl(mockApi);
+    instance.setReturnValueForOnCreateWindow(true);
+    final WebViewTransport transport = mock(WebViewTransport.class);
+    final Message message = new Message();
+    message.obj = transport;
+
+    instance.onCreateWindow(view, false, true, message);
+    completeWithFailure(captureOnCreateWindowCallback(mockApi, instance, view, popup));
+
+    verify(popup, times(1)).destroy();
+    verify(transport, never()).setWebView(any());
+  }
+
+  @Test
+  public void onCloseWindowForwardsToDart() {
+    final WebChromeClientProxyApi mockApi = mock(WebChromeClientProxyApi.class);
+    final WebChromeClientImpl instance = new WebChromeClientImpl(mockApi);
+    final WebView window = mock(WebView.class);
+
+    instance.onCloseWindow(window);
+
+    verify(mockApi).onCloseWindow(eq(instance), eq(window), any());
   }
 }

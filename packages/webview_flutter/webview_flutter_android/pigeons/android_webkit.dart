@@ -619,6 +619,20 @@ abstract class WebChromeClient {
   late String? Function(WebView webView, String url, String message, String defaultValue)?
   onJsPrompt;
 
+  /// Request the host application to create a new window.
+  ///
+  /// The popup [newWebView] must not start loading until the returned Future
+  /// completes. If the Future fails, the popup is destroyed.
+  ///
+  /// Requires `setSynchronousReturnValueForOnCreateWindow` to be true.
+  @async
+  late void Function(WebView webView, WebView newWebView, bool isDialog, bool isUserGesture)?
+  onCreateWindow;
+
+  /// Notify the host application to close the given WebView and remove it from
+  /// the view system if necessary.
+  late void Function(WebView window)? onCloseWindow;
+
   /// Sets the required synchronous return value for the Java method,
   /// `WebChromeClient.onShowFileChooser(...)`.
   ///
@@ -695,6 +709,19 @@ abstract class WebChromeClient {
   ///
   /// Defaults to false.
   void setSynchronousReturnValueForOnJsPrompt(bool value);
+
+  /// Sets the required synchronous return value for the Java method,
+  /// `WebChromeClient.onCreateWindow(...)`.
+  ///
+  /// Setting this to true indicates that all new window requests should be
+  /// handled by `onCreateWindow`. Otherwise, the client will use the default
+  /// handling, which loads the first url of the new window in the original
+  /// WebView, and `onCreateWindow` will be ignored.
+  ///
+  /// Requires `onCreateWindow` to be nonnull.
+  ///
+  /// Defaults to false.
+  void setSynchronousReturnValueForOnCreateWindow(bool value);
 }
 
 /// Provides access to the assets registered as part of the App bundle.

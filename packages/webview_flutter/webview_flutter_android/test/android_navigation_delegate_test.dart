@@ -696,6 +696,8 @@ class CapturingWebChromeClient extends android_webview.WebChromeClient {
     super.onJsAlert,
     required super.onJsConfirm,
     super.onJsPrompt,
+    super.onCreateWindow,
+    super.onCloseWindow,
   }) : super.pigeon_detached() {
     lastCreatedDelegate = this;
   }

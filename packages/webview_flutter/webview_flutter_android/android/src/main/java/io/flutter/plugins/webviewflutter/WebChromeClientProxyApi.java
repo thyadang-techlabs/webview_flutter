@@ -42,6 +42,7 @@ public class WebChromeClientProxyApi extends PigeonApiWebChromeClient {
     private boolean returnValueForOnJsAlert = false;
     private boolean returnValueForOnJsConfirm = false;
     private boolean returnValueForOnJsPrompt = false;
+    private boolean returnValueForOnCreateWindow = false;
 
     /** Creates a {@link WebChromeClient} that passes arguments of callbacks methods to Dart. */
     public WebChromeClientImpl(@NonNull WebChromeClientProxyApi api) {
@@ -128,6 +129,52 @@ public class WebChromeClientProxyApi extends PigeonApiWebChromeClient {
     /** Sets return value for {@link #onConsoleMessage}. */
     public void setReturnValueForOnConsoleMessage(boolean value) {
       returnValueForOnConsoleMessage = value;
+    }
+
+    /** Sets return value for {@link #onCreateWindow}. */
+    public void setReturnValueForOnCreateWindow(boolean value) {
+      returnValueForOnCreateWindow = value;
+    }
+
+    @Override
+    public boolean onCreateWindow(
+        @NonNull final WebView view,
+        boolean isDialog,
+        boolean isUserGesture,
+        @NonNull Message resultMsg) {
+      if (!returnValueForOnCreateWindow) {
+        return super.onCreateWindow(view, isDialog, isUserGesture, resultMsg);
+      }
+
+      final WebView popup =
+          api.getPigeonRegistrar().getPigeonApiWebView().pigeon_defaultConstructor();
+      api.onCreateWindow(
+          this,
+          view,
+          popup,
+          isDialog,
+          isUserGesture,
+          ResultCompat.asCompatCallback(
+              reply -> {
+                if (reply.isFailure()) {
+                  api.getPigeonRegistrar()
+                      .logError(TAG, Objects.requireNonNull(reply.exceptionOrNull()));
+                  popup.destroy();
+                  return null;
+                }
+
+                final WebView.WebViewTransport transport =
+                    (WebView.WebViewTransport) resultMsg.obj;
+                transport.setWebView(popup);
+                resultMsg.sendToTarget();
+                return null;
+              }));
+      return true;
+    }
+
+    @Override
+    public void onCloseWindow(WebView window) {
+      api.onCloseWindow(this, window, reply -> null);
     }
 
     public void setReturnValueForOnJsAlert(boolean value) {
@@ -330,6 +377,12 @@ public class WebChromeClientProxyApi extends PigeonApiWebChromeClient {
   public void setSynchronousReturnValueForOnConsoleMessage(
       @NonNull WebChromeClientImpl pigeon_instance, boolean value) {
     pigeon_instance.setReturnValueForOnConsoleMessage(value);
+  }
+
+  @Override
+  public void setSynchronousReturnValueForOnCreateWindow(
+      @NonNull WebChromeClientImpl pigeon_instance, boolean value) {
+    pigeon_instance.setReturnValueForOnCreateWindow(value);
   }
 
   @Override
