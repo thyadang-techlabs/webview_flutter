@@ -1028,6 +1028,25 @@ abstract class WKUIDelegate extends NSObject {
   )?
   onCreateWebView;
 
+  /// Creates a new web view that is returned synchronously to WebKit.
+  ///
+  /// This is only called if `setCreatesNewWindows` was set to true.
+  void Function(
+    WKWebView webView,
+    WKWebView newWebView,
+    WKNavigationAction navigationAction,
+  )?
+  onCreateWindow;
+
+  /// Notifies that the web view was closed, e.g. by `window.close()`.
+  void Function(WKWebView webView)? webViewDidClose;
+
+  /// Sets whether `onCreateWindow` should be used instead of `onCreateWebView`
+  /// to create new web views.
+  ///
+  /// Defaults to false.
+  void setCreatesNewWindows(bool value);
+
   /// Determines whether a web resource, which the security origin object
   /// describes, can access to the device’s microphone audio and camera video.
   @async

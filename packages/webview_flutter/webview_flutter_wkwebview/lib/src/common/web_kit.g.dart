@@ -245,6 +245,14 @@ class PigeonOverrides {
       WKNavigationAction navigationAction,
     )?
     onCreateWebView,
+    void Function(
+      WKUIDelegate pigeon_instance,
+      WKWebView webView,
+      WKWebView newWebView,
+      WKNavigationAction navigationAction,
+    )?
+    onCreateWindow,
+    void Function(WKUIDelegate pigeon_instance, WKWebView webView)? webViewDidClose,
     Future<void> Function(
       WKUIDelegate pigeon_instance,
       WKWebView webView,
@@ -6095,6 +6103,14 @@ class WKUIDelegate extends NSObject {
       WKNavigationAction navigationAction,
     )?
     onCreateWebView,
+    void Function(
+      WKUIDelegate pigeon_instance,
+      WKWebView webView,
+      WKWebView newWebView,
+      WKNavigationAction navigationAction,
+    )?
+    onCreateWindow,
+    void Function(WKUIDelegate pigeon_instance, WKWebView webView)? webViewDidClose,
     required Future<PermissionDecision> Function(
       WKUIDelegate pigeon_instance,
       WKWebView webView,
@@ -6130,6 +6146,8 @@ class WKUIDelegate extends NSObject {
       return PigeonOverrides.wKUIDelegate_new!(
         observeValue: observeValue,
         onCreateWebView: onCreateWebView,
+        onCreateWindow: onCreateWindow,
+        webViewDidClose: webViewDidClose,
         requestMediaCapturePermission: requestMediaCapturePermission,
         runJavaScriptAlertPanel: runJavaScriptAlertPanel,
         runJavaScriptConfirmPanel: runJavaScriptConfirmPanel,
@@ -6141,6 +6159,8 @@ class WKUIDelegate extends NSObject {
       pigeon_instanceManager: pigeon_instanceManager,
       observeValue: observeValue,
       onCreateWebView: onCreateWebView,
+      onCreateWindow: onCreateWindow,
+      webViewDidClose: webViewDidClose,
       requestMediaCapturePermission: requestMediaCapturePermission,
       runJavaScriptAlertPanel: runJavaScriptAlertPanel,
       runJavaScriptConfirmPanel: runJavaScriptConfirmPanel,
@@ -6154,6 +6174,8 @@ class WKUIDelegate extends NSObject {
     super.pigeon_instanceManager,
     super.observeValue,
     this.onCreateWebView,
+    this.onCreateWindow,
+    this.webViewDidClose,
     required this.requestMediaCapturePermission,
     this.runJavaScriptAlertPanel,
     required this.runJavaScriptConfirmPanel,
@@ -6189,6 +6211,8 @@ class WKUIDelegate extends NSObject {
     super.pigeon_instanceManager,
     super.observeValue,
     this.onCreateWebView,
+    this.onCreateWindow,
+    this.webViewDidClose,
     required this.requestMediaCapturePermission,
     this.runJavaScriptAlertPanel,
     required this.runJavaScriptConfirmPanel,
@@ -6224,6 +6248,56 @@ class WKUIDelegate extends NSObject {
     WKNavigationAction navigationAction,
   )?
   onCreateWebView;
+
+  /// Creates a new web view that is returned synchronously to WebKit.
+  ///
+  /// This is only called if `setCreatesNewWindows` was set to true.
+  ///
+  /// For the associated Native object to be automatically garbage collected,
+  /// it is required that the implementation of this `Function` doesn't have a
+  /// strong reference to the encapsulating class instance. When this `Function`
+  /// references a non-local variable, it is strongly recommended to access it
+  /// with a `WeakReference`:
+  ///
+  /// ```dart
+  /// final WeakReference weakMyVariable = WeakReference(myVariable);
+  /// final WKUIDelegate instance = WKUIDelegate(
+  ///  onCreateWindow: (WKUIDelegate pigeon_instance, ...) {
+  ///    print(weakMyVariable?.target);
+  ///  },
+  /// );
+  /// ```
+  ///
+  /// Alternatively, [PigeonInstanceManager.removeWeakReference] can be used to
+  /// release the associated Native object manually.
+  final void Function(
+    WKUIDelegate pigeon_instance,
+    WKWebView webView,
+    WKWebView newWebView,
+    WKNavigationAction navigationAction,
+  )?
+  onCreateWindow;
+
+  /// Notifies that the web view was closed, e.g. by `window.close()`.
+  ///
+  /// For the associated Native object to be automatically garbage collected,
+  /// it is required that the implementation of this `Function` doesn't have a
+  /// strong reference to the encapsulating class instance. When this `Function`
+  /// references a non-local variable, it is strongly recommended to access it
+  /// with a `WeakReference`:
+  ///
+  /// ```dart
+  /// final WeakReference weakMyVariable = WeakReference(myVariable);
+  /// final WKUIDelegate instance = WKUIDelegate(
+  ///  webViewDidClose: (WKUIDelegate pigeon_instance, ...) {
+  ///    print(weakMyVariable?.target);
+  ///  },
+  /// );
+  /// ```
+  ///
+  /// Alternatively, [PigeonInstanceManager.removeWeakReference] can be used to
+  /// release the associated Native object manually.
+  final void Function(WKUIDelegate pigeon_instance, WKWebView webView)? webViewDidClose;
 
   /// Determines whether a web resource, which the security origin object
   /// describes, can access to the device’s microphone audio and camera video.
@@ -6347,6 +6421,14 @@ class WKUIDelegate extends NSObject {
       WKNavigationAction navigationAction,
     )?
     onCreateWebView,
+    void Function(
+      WKUIDelegate pigeon_instance,
+      WKWebView webView,
+      WKWebView newWebView,
+      WKNavigationAction navigationAction,
+    )?
+    onCreateWindow,
+    void Function(WKUIDelegate pigeon_instance, WKWebView webView)? webViewDidClose,
     Future<PermissionDecision> Function(
       WKUIDelegate pigeon_instance,
       WKWebView webView,
@@ -6403,6 +6485,70 @@ class WKUIDelegate extends NSObject {
               arg_webView,
               arg_configuration,
               arg_navigationAction,
+            );
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          } catch (e) {
+            return wrapResponse(
+              error: PlatformException(code: 'error', message: e.toString()),
+            );
+          }
+        });
+      }
+    }
+
+    {
+      final pigeonVar_channel = BasicMessageChannel<Object?>(
+        'dev.flutter.pigeon.webview_flutter_wkwebview.WKUIDelegate.onCreateWindow',
+        pigeonChannelCodec,
+        binaryMessenger: binaryMessenger,
+      );
+      if (pigeon_clearHandlers) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          final List<Object?> args = message! as List<Object?>;
+          final WKUIDelegate arg_pigeon_instance = args[0]! as WKUIDelegate;
+          final WKWebView arg_webView = args[1]! as WKWebView;
+          final WKWebView arg_newWebView = args[2]! as WKWebView;
+          final WKNavigationAction arg_navigationAction = args[3]! as WKNavigationAction;
+          try {
+            (onCreateWindow ?? arg_pigeon_instance.onCreateWindow)?.call(
+              arg_pigeon_instance,
+              arg_webView,
+              arg_newWebView,
+              arg_navigationAction,
+            );
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          } catch (e) {
+            return wrapResponse(
+              error: PlatformException(code: 'error', message: e.toString()),
+            );
+          }
+        });
+      }
+    }
+
+    {
+      final pigeonVar_channel = BasicMessageChannel<Object?>(
+        'dev.flutter.pigeon.webview_flutter_wkwebview.WKUIDelegate.webViewDidClose',
+        pigeonChannelCodec,
+        binaryMessenger: binaryMessenger,
+      );
+      if (pigeon_clearHandlers) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          final List<Object?> args = message! as List<Object?>;
+          final WKUIDelegate arg_pigeon_instance = args[0]! as WKUIDelegate;
+          final WKWebView arg_webView = args[1]! as WKWebView;
+          try {
+            (webViewDidClose ?? arg_pigeon_instance.webViewDidClose)?.call(
+              arg_pigeon_instance,
+              arg_webView,
             );
             return wrapResponse(empty: true);
           } on PlatformException catch (e) {
@@ -6554,6 +6700,27 @@ class WKUIDelegate extends NSObject {
     }
   }
 
+  /// Sets whether `onCreateWindow` should be used instead of `onCreateWebView`
+  /// to create new web views.
+  ///
+  /// Defaults to false.
+  Future<void> setCreatesNewWindows(bool value) async {
+    final _PigeonInternalProxyApiBaseCodec pigeonChannelCodec =
+        _pigeonVar_codecWKUIDelegate;
+    final BinaryMessenger? pigeonVar_binaryMessenger = pigeon_binaryMessenger;
+    const pigeonVar_channelName =
+        'dev.flutter.pigeon.webview_flutter_wkwebview.WKUIDelegate.setCreatesNewWindows';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[this, value]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(pigeonVar_replyList, pigeonVar_channelName, isNullValid: true);
+  }
+
   @override
   WKUIDelegate pigeon_copy() {
     return WKUIDelegate.pigeon_detached(
@@ -6561,6 +6728,8 @@ class WKUIDelegate extends NSObject {
       pigeon_instanceManager: pigeon_instanceManager,
       observeValue: observeValue,
       onCreateWebView: onCreateWebView,
+      onCreateWindow: onCreateWindow,
+      webViewDidClose: webViewDidClose,
       requestMediaCapturePermission: requestMediaCapturePermission,
       runJavaScriptAlertPanel: runJavaScriptAlertPanel,
       runJavaScriptConfirmPanel: runJavaScriptConfirmPanel,

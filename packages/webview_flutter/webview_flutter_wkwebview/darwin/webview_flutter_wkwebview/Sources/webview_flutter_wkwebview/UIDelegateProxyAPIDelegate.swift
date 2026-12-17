@@ -8,6 +8,7 @@ import WebKit
 class UIDelegateImpl: NSObject, WKUIDelegate {
   let api: PigeonApiProtocolWKUIDelegate
   unowned let registrar: ProxyAPIRegistrar
+  var createsNewWindows = false
 
   init(api: PigeonApiProtocolWKUIDelegate, registrar: ProxyAPIRegistrar) {
     self.api = api
@@ -18,6 +19,22 @@ class UIDelegateImpl: NSObject, WKUIDelegate {
     _ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
     for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures
   ) -> WKWebView? {
+    if createsNewWindows {
+      // The new web view must be returned synchronously (and use `configuration`) so that
+      // `window.opener` is preserved. It must be a `WebViewImpl` so KVO from Dart is handled.
+      let newWebView = WebViewImpl(
+        api: registrar.apiDelegate.pigeonApiUIViewWKWebView(registrar).pigeonApiWKWebView,
+        registrar: registrar, frame: .zero, configuration: configuration)
+      api.onCreateWindow(
+        pigeonInstance: self, webView: webView, newWebView: newWebView,
+        navigationAction: navigationAction
+      ) { result in
+        if case .failure(let error) = result {
+          self.registrar.logFlutterMethodFailure(error, methodName: "WKUIDelegate.onCreateWindow")
+        }
+      }
+      return newWebView
+    }
     registrar.dispatchOnMainThread { onFailure in
       self.api.onCreateWebView(
         pigeonInstance: self, webView: webView, configuration: configuration,
@@ -29,6 +46,16 @@ class UIDelegateImpl: NSObject, WKUIDelegate {
       }
     }
     return nil
+  }
+
+  func webViewDidClose(_ webView: WKWebView) {
+    registrar.dispatchOnMainThread { onFailure in
+      self.api.webViewDidClose(pigeonInstance: self, webView: webView) { result in
+        if case .failure(let error) = result {
+          onFailure("WKUIDelegate.webViewDidClose", error)
+        }
+      }
+    }
   }
 
   #if compiler(>=6.0)
@@ -258,5 +285,11 @@ class UIDelegateProxyAPIDelegate: PigeonApiDelegateWKUIDelegate {
   func pigeonDefaultConstructor(pigeonApi: PigeonApiWKUIDelegate) throws -> WKUIDelegate {
     return UIDelegateImpl(
       api: pigeonApi, registrar: pigeonApi.pigeonRegistrar as! ProxyAPIRegistrar)
+  }
+
+  func setCreatesNewWindows(
+    pigeonApi: PigeonApiWKUIDelegate, pigeonInstance: WKUIDelegate, value: Bool
+  ) throws {
+    (pigeonInstance as! UIDelegateImpl).createsNewWindows = value
   }
 }

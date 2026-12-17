@@ -31,6 +31,56 @@ import WebKit
 
     #expect(api.onCreateWebViewArgs == [webView, configuration, navigationAction])
     #expect(result == nil)
+    #expect(api.onCreateWindowArgs == nil)
+  }
+
+  @MainActor @Test func setCreatesNewWindows() throws {
+    let registrar = TestProxyApiRegistrar()
+    let api = registrar.apiDelegate.pigeonApiWKUIDelegate(registrar)
+    let instance = try api.pigeonDelegate.pigeonDefaultConstructor(pigeonApi: api)
+
+    try api.pigeonDelegate.setCreatesNewWindows(
+      pigeonApi: api, pigeonInstance: instance, value: true)
+
+    #expect((instance as! UIDelegateImpl).createsNewWindows)
+  }
+
+  @MainActor @Test func createsNewWindowsDefaultsToFalse() throws {
+    let registrar = TestProxyApiRegistrar()
+    let instance = UIDelegateImpl(api: TestDelegateApi(), registrar: registrar)
+
+    #expect(!instance.createsNewWindows)
+  }
+
+  @MainActor @Test func onCreateWindowReturnsNewWebViewSynchronously() throws {
+    let api = TestDelegateApi()
+    let registrar = TestProxyApiRegistrar()
+    let instance = UIDelegateImpl(api: api, registrar: registrar)
+    instance.createsNewWindows = true
+    let webView = WKWebView(frame: .zero)
+    let configuration = WKWebViewConfiguration()
+    configuration.applicationNameForUserAgent = "PopupConfig"
+    let navigationAction = TestNavigationAction()
+
+    let result = instance.webView(
+      webView, createWebViewWith: configuration, for: navigationAction,
+      windowFeatures: WKWindowFeatures())
+
+    #expect(result is WebViewImpl)
+    #expect(result?.configuration.applicationNameForUserAgent == "PopupConfig")
+    #expect(api.onCreateWebViewArgs == nil)
+    #expect(api.onCreateWindowArgs == [webView, result, navigationAction])
+  }
+
+  @MainActor @Test func webViewDidClose() throws {
+    let api = TestDelegateApi()
+    let registrar = TestProxyApiRegistrar()
+    let instance = UIDelegateImpl(api: api, registrar: registrar)
+    let webView = WKWebView(frame: .zero)
+
+    instance.webViewDidClose(webView)
+
+    #expect(api.webViewDidCloseArgs == [webView])
   }
 
   @available(iOS 15.0, macOS 12.0, *)
@@ -117,6 +167,8 @@ import WebKit
 class TestDelegateApi: PigeonApiProtocolWKUIDelegate {
   var onCreateWebViewArgs: [AnyHashable?]? = nil
   var requestMediaCapturePermissionArgs: [AnyHashable?]? = nil
+  var onCreateWindowArgs: [AnyHashable?]? = nil
+  var webViewDidCloseArgs: [AnyHashable?]? = nil
   var runJavaScriptAlertPanelArgs: [AnyHashable?]? = nil
   var runJavaScriptConfirmPanelArgs: [AnyHashable?]? = nil
   var runJavaScriptTextInputPanelArgs: [AnyHashable?]? = nil
@@ -128,6 +180,21 @@ class TestDelegateApi: PigeonApiProtocolWKUIDelegate {
     completion: @escaping (Result<Void, PigeonError>) -> Void
   ) {
     onCreateWebViewArgs = [webViewArg, configurationArg, navigationActionArg]
+  }
+
+  func onCreateWindow(
+    pigeonInstance pigeonInstanceArg: WKUIDelegate, webView webViewArg: WKWebView,
+    newWebView newWebViewArg: WKWebView, navigationAction navigationActionArg: WKNavigationAction,
+    completion: @escaping (Result<Void, PigeonError>) -> Void
+  ) {
+    onCreateWindowArgs = [webViewArg, newWebViewArg, navigationActionArg]
+  }
+
+  func webViewDidClose(
+    pigeonInstance pigeonInstanceArg: WKUIDelegate, webView webViewArg: WKWebView,
+    completion: @escaping (Result<Void, PigeonError>) -> Void
+  ) {
+    webViewDidCloseArgs = [webViewArg]
   }
 
   func requestMediaCapturePermission(

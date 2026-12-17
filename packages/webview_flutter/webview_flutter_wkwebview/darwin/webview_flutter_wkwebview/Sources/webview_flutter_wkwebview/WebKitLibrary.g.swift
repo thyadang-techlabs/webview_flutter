@@ -6270,6 +6270,12 @@ final class PigeonApiWKWebView: PigeonApiProtocolWKWebView {
 }
 protocol PigeonApiDelegateWKUIDelegate {
   func pigeonDefaultConstructor(pigeonApi: PigeonApiWKUIDelegate) throws -> WKUIDelegate
+  /// Sets whether `onCreateWindow` should be used instead of `onCreateWebView`
+  /// to create new web views.
+  ///
+  /// Defaults to false.
+  func setCreatesNewWindows(
+    pigeonApi: PigeonApiWKUIDelegate, pigeonInstance: WKUIDelegate, value: Bool) throws
 }
 
 protocol PigeonApiProtocolWKUIDelegate {
@@ -6278,6 +6284,17 @@ protocol PigeonApiProtocolWKUIDelegate {
     pigeonInstance pigeonInstanceArg: WKUIDelegate, webView webViewArg: WKWebView,
     configuration configurationArg: WKWebViewConfiguration,
     navigationAction navigationActionArg: WKNavigationAction,
+    completion: @escaping (Result<Void, PigeonError>) -> Void)
+  /// Creates a new web view that is returned synchronously to WebKit.
+  ///
+  /// This is only called if `setCreatesNewWindows` was set to true.
+  func onCreateWindow(
+    pigeonInstance pigeonInstanceArg: WKUIDelegate, webView webViewArg: WKWebView,
+    newWebView newWebViewArg: WKWebView, navigationAction navigationActionArg: WKNavigationAction,
+    completion: @escaping (Result<Void, PigeonError>) -> Void)
+  /// Notifies that the web view was closed, e.g. by `window.close()`.
+  func webViewDidClose(
+    pigeonInstance pigeonInstanceArg: WKUIDelegate, webView webViewArg: WKWebView,
     completion: @escaping (Result<Void, PigeonError>) -> Void)
   /// Determines whether a web resource, which the security origin object
   /// describes, can access to the device’s microphone audio and camera video.
@@ -6344,6 +6361,25 @@ final class PigeonApiWKUIDelegate: PigeonApiProtocolWKUIDelegate {
     } else {
       pigeonDefaultConstructorChannel.setMessageHandler(nil)
     }
+    let setCreatesNewWindowsChannel = FlutterBasicMessageChannel(
+      name: "dev.flutter.pigeon.webview_flutter_wkwebview.WKUIDelegate.setCreatesNewWindows",
+      binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      setCreatesNewWindowsChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let pigeonInstanceArg = args[0] as! WKUIDelegate
+        let valueArg = args[1] as! Bool
+        do {
+          try api.pigeonDelegate.setCreatesNewWindows(
+            pigeonApi: api, pigeonInstance: pigeonInstanceArg, value: valueArg)
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      setCreatesNewWindowsChannel.setMessageHandler(nil)
+    }
   }
 
   ///Creates a Dart instance of WKUIDelegate and attaches it to [pigeonInstance].
@@ -6401,6 +6437,99 @@ final class PigeonApiWKUIDelegate: PigeonApiProtocolWKUIDelegate {
     channel.sendMessage(
       [pigeonInstanceArg, webViewArg, configurationArg, navigationActionArg] as [Any?]
     ) { response in
+      guard let listResponse = response as? [Any?] else {
+        completion(.failure(createConnectionError(withChannelName: channelName)))
+        return
+      }
+      if listResponse.count > 1 {
+        let code: String = listResponse[0] as! String
+        let message: String? = nilOrValue(listResponse[1])
+        let details: String? = nilOrValue(listResponse[2])
+        completion(.failure(PigeonError(code: code, message: message, details: details)))
+      } else {
+        completion(.success(()))
+      }
+    }
+  }
+
+  /// Creates a new web view that is returned synchronously to WebKit.
+  ///
+  /// This is only called if `setCreatesNewWindows` was set to true.
+  func onCreateWindow(
+    pigeonInstance pigeonInstanceArg: WKUIDelegate, webView webViewArg: WKWebView,
+    newWebView newWebViewArg: WKWebView, navigationAction navigationActionArg: WKNavigationAction,
+    completion: @escaping (Result<Void, PigeonError>) -> Void
+  ) {
+    if pigeonRegistrar.ignoreCallsToDart {
+      completion(
+        .failure(
+          PigeonError(
+            code: "ignore-calls-error",
+            message: "Calls to Dart are being ignored.", details: "")))
+      return
+    } else if !pigeonRegistrar.instanceManager.containsInstance(pigeonInstanceArg as AnyObject) {
+      completion(
+        .failure(
+          PigeonError(
+            code: "missing-instance-error",
+            message:
+              "Callback to `WKUIDelegate.onCreateWindow` failed because native instance was not in the instance manager.",
+            details: "")))
+      return
+    }
+    let binaryMessenger = pigeonRegistrar.binaryMessenger
+    let codec = pigeonRegistrar.codec
+    let channelName: String =
+      "dev.flutter.pigeon.webview_flutter_wkwebview.WKUIDelegate.onCreateWindow"
+    let channel = FlutterBasicMessageChannel(
+      name: channelName, binaryMessenger: binaryMessenger, codec: codec)
+    channel.sendMessage(
+      [pigeonInstanceArg, webViewArg, newWebViewArg, navigationActionArg] as [Any?]
+    ) { response in
+      guard let listResponse = response as? [Any?] else {
+        completion(.failure(createConnectionError(withChannelName: channelName)))
+        return
+      }
+      if listResponse.count > 1 {
+        let code: String = listResponse[0] as! String
+        let message: String? = nilOrValue(listResponse[1])
+        let details: String? = nilOrValue(listResponse[2])
+        completion(.failure(PigeonError(code: code, message: message, details: details)))
+      } else {
+        completion(.success(()))
+      }
+    }
+  }
+
+  /// Notifies that the web view was closed, e.g. by `window.close()`.
+  func webViewDidClose(
+    pigeonInstance pigeonInstanceArg: WKUIDelegate, webView webViewArg: WKWebView,
+    completion: @escaping (Result<Void, PigeonError>) -> Void
+  ) {
+    if pigeonRegistrar.ignoreCallsToDart {
+      completion(
+        .failure(
+          PigeonError(
+            code: "ignore-calls-error",
+            message: "Calls to Dart are being ignored.", details: "")))
+      return
+    } else if !pigeonRegistrar.instanceManager.containsInstance(pigeonInstanceArg as AnyObject) {
+      completion(
+        .failure(
+          PigeonError(
+            code: "missing-instance-error",
+            message:
+              "Callback to `WKUIDelegate.webViewDidClose` failed because native instance was not in the instance manager.",
+            details: "")))
+      return
+    }
+    let binaryMessenger = pigeonRegistrar.binaryMessenger
+    let codec = pigeonRegistrar.codec
+    let channelName: String =
+      "dev.flutter.pigeon.webview_flutter_wkwebview.WKUIDelegate.webViewDidClose"
+    let channel = FlutterBasicMessageChannel(
+      name: channelName, binaryMessenger: binaryMessenger, codec: codec)
+    channel.sendMessage([pigeonInstanceArg, webViewArg] as [Any?]) { response in
       guard let listResponse = response as? [Any?] else {
         completion(.failure(createConnectionError(withChannelName: channelName)))
         return
