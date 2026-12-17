@@ -39,9 +39,43 @@
      + if (onNavigationRequest == null || onLoadRequest == null) {
      ```
    - 원본 테스트 2개의 기대값을 새 동작에 맞췄어. 대상은 `test/android_navigation_delegate_test.dart`와 `WebViewClientTest.urlLoadingNotForMainFrameWithOverride`야.
-2. **iOS(wkwebview): 변경 없음.** 원본 3.27.2 그대로야.
+2. **Android·iOS: 새 창(멀티 윈도우) 받기 — opt-in** (Android `fce6ae96b`·`a13c910a0`·`f4cb4616e`, iOS `aca5f373c`·`ccf72cb5a`)
+   - 공개 API (플랫폼 컨트롤러에만 추가. `webview_flutter`·`webview_flutter_platform_interface`는 원본 그대로)
+     - `AndroidWebViewController.setOnCreateWindow(Future<void> Function(AndroidWebViewController window)?)` / `setOnCloseWindow(void Function()?)`
+     - `WebKitWebViewController.setOnCreateWindow(Future<void> Function(WebKitWebViewController window)?)` / `setOnCloseWindow(void Function()?)`
+     - 받은 팝업 컨트롤러는 `WebViewController.fromPlatform(window)` + `WebViewWidget`으로 띄워.
+   - **켜지 않은 웹뷰는 원본과 같아.** Android는 `SecureWebChromeClient.onCreateWindow`(새 창 첫 주소를 원래 웹뷰에 로드), iOS는 `createWebViewWith`가 `nil` 반환 후 Dart가 원래 웹뷰에 로드.
+   - Android
+     - pigeon `WebChromeClient`: `onCreateWindow`(async), `onCloseWindow`, `setSynchronousReturnValueForOnCreateWindow` 추가.
+     - 켜면 네이티브가 팝업 `WebView`를 만들고 Dart 콜백 Future가 끝난 뒤 `WebViewTransport`로 연결해(`window.opener` 유지). 콜백 실패·이미 로드된 팝업이면 `setWebView(null)` + `sendToTarget()` 후 `destroy()`.
+     - `onCloseWindow`는 항상 Dart로 전달(콜백 없으면 아무 일 없음).
+   - iOS
+     - pigeon `WKUIDelegate`: `onCreateWindow`, `webViewDidClose`, `setCreatesNewWindows` 추가.
+     - 켜면 넘겨받은 `configuration`으로 `WebViewImpl`(KVO 처리 때문에 반드시 이 클래스)을 만들어 동기 반환하고 Dart에 알려. 로드를 미룰 수 없어서 Dart 콜백은 기다리지 않아(`unawaited`).
+     - `webViewDidClose`는 항상 Dart로 전달(콜백 없으면 아무 일 없음).
+   - 원본 테스트 구조에 맞춰 Java·Swift·Dart 테스트를 추가했어.
+
+### 새 창 기능 사용 제약 (dartdoc에도 있음)
+- 공통: 팝업은 JS 모드를 물려받지 않아. 팝업 컨트롤러에서 `setJavaScriptMode`를 다시 호출해.
+- Android
+  - 콜백 Future가 끝나기 전에 팝업에 `load*`를 호출하면 팝업이 거부돼.
+  - 위젯을 붙인 뒤 콜백이 실패하면 앱이 위젯을 직접 치워(네이티브 WebView는 destroy됨).
+  - 콜백 Future가 끝나지 않으면 대기 중인 팝업이 남아. 앱이 시간 제한을 둬.
+  - 팝업을 화면에 붙이고 한 프레임 기다린 뒤 Future를 끝내야 0x0 레이아웃을 피해.
+  - 팝업에서 `setOnScrollPositionChange` 미지원.
+- iOS
+  - 팝업은 반환 즉시 로드를 시작해서 첫 탐색 이벤트 일부를 놓칠 수 있어.
+  - 팝업은 원래 창과 `WKUserContentController`를 공유해. 그래서 팝업에서 `addJavaScriptChannel`·`setOnConsoleMessage`·줌 변경(`enableZoom`)은 `UnsupportedError`야.
+  - `WKPreferences`도 공유될 수 있어. 팝업에서 `setJavaScriptMode(disabled)`를 부르면 원래 창에도 영향이 갈 수 있으니 부르지 마(미검증, 검수 낮음 항목).
+  - 스크립트로 여는 팝업은 원래 창이 `WebKitWebViewControllerCreationParams(javaScriptCanOpenWindowsAutomatically: true)` + `setJavaScriptMode(unrestricted)`여야 해.
+  - 팝업에서는 진행률·URL 변경·뒤로가기 가능 여부 콜백이 안 와.
+
+### 생성 코드 메모
+- 이 PC에는 ktfmt·swift-format이 없고 로컬 pigeon이 생성 시점 버전과 달라서, 그대로 재생성하면 포맷 차이가 수천 줄 생겨. 그래서 **새로 생긴 블록만** 기존 생성 파일(`AndroidWebkitLibrary.g.kt`, `android_webkit.g.dart`, `WebKitLibrary.g.swift`, `web_kit.g.dart`)에 손으로 넣었어. pigeon 정의(`pigeons/*.dart`)도 같이 고쳐 놔서 재생성하면 같은 내용이 나와.
+- mock(`*.mocks.dart`)도 생성기 버전 차이 때문에 필요한 stub만 손으로 추가했어.
 
 ### 이유
+#### 변경 1 (iframe)
 - 원본 android **3.16.1**(커밋 `6e6082660`, flutter/packages#6335 "Fixes iframe navigation being handled in the main frame")부터 iframe 이동이 Dart `onNavigationRequest`로 오지 않아.
 - 그래서 PG 결제창 iframe이 `intent://` 같은 앱 스킴으로 이동하면, 앱이 카드 앱을 실행할 기회를 못 얻어.
   - 예: INNOPAY `appLink.jsp` → `intent://...#Intent;scheme=cloudpay;package=com.hanaskcard.paycla;end`
@@ -52,6 +86,11 @@
 - 부작용으로 iframe의 일반 http/https 이동도 Dart로 와. 허용(navigate)하면 메인 프레임 `loadRequest`로 처리돼. #6335가 고친 문제가 이거야.
   - 이 동작은 예전 `jeomsin`(3.16.0)과 같아.
   - 운영 앱이 이 상태로 계속 동작해 왔어.
+
+#### 변경 2 (새 창)
+- 앱의 카카오 채널 추가 다이얼로그는 카카오 JS SDK가 `window.open`으로 여는 팝업을 별도 웹뷰로 띄우고, 팝업과 원래 창의 연결(`window.opener`)과 `window.close()`를 써.
+- 원본 webview_flutter는 새 창을 원래 웹뷰에 로드할 뿐이라 이 동작을 못 해서, 앱이 이 기능 하나 때문에 `flutter_inappwebview`를 써 왔어. `flutter_inappwebview`는 유지보수가 늦어서 제거하려고 이 기능을 포크에 넣었어(앱 프로젝트 `webview_multiwindow`).
+- 다른 웹뷰(결제 등)에 영향이 없도록 opt-in으로만 동작하게 했어.
 
 ### 일부러 옮기지 않은 것 (`jeomsin`의 변경)
 - **v1 embedding 제거**: 원본 3.16.4에서 v1 지원이 제거됐어("Removes support for apps using the v1 Android embedding"). 4.14.1에는 v1 코드가 없어서 할 일이 없어.
@@ -67,8 +106,13 @@
 ### 원본 버전을 올릴 때
 1. 새 원본 태그에서 브랜치를 만들어. 예: `jeomsin-<android 버전>`
 2. 위 "변경 1"의 두 곳(`WebViewClientProxyApi.java`의 `isForMainFrame() &&`, Dart `_handleNavigation`의 `!isForMainFrame`)이 아직 있는지 확인하고 같은 방식으로 되돌려.
-3. 앱에서 점신 충전소(INNOPAY 카드 결제)와 부적 구매로 카드 앱 이동이 되는지 Android 실기기로 확인해.
-4. 이 파일에 새 항목을 추가해.
+3. "변경 2"를 옮겨. 옮길 파일:
+   - Android: `pigeons/android_webkit.dart`, `AndroidWebkitLibrary.g.kt`, `lib/src/android_webkit.g.dart`, `WebChromeClientProxyApi.java`, `lib/src/android_webview_controller.dart` (+ 테스트 `WebChromeClientTest.java`, `test/android_webview_controller_test.dart`, `*.mocks.dart`)
+   - iOS: `pigeons/web_kit.dart`, `WebKitLibrary.g.swift`, `lib/src/common/web_kit.g.dart`, `UIDelegateProxyAPIDelegate.swift`, `lib/src/webkit_webview_controller.dart` (+ 테스트 `UIDelegateProxyAPITests.swift`, `test/webkit_webview_controller_test.dart`, `test/webkit_webview_widget_test.dart`)
+   - 새 원본에서는 pigeon 정의를 고친 뒤 **그 버전의 pigeon으로 재생성**하는 게 맞아. Android는 재생성 뒤 `remove()`의 수동 `destroy()` 블록이 남아 있는지 확인해(원본 CONTRIBUTING).
+4. 앱에서 점신 충전소(INNOPAY 카드 결제)와 부적 구매로 카드 앱 이동이 되는지 Android 실기기로 확인해.
+5. 앱에서 카카오 채널 추가 다이얼로그(카드 표시·높이·닫기)를 Android·iOS 실기기로 확인해.
+6. 이 파일에 새 항목을 추가해.
 
 ---
 
