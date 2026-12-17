@@ -1588,6 +1588,15 @@ class MockWebChromeClient extends _i1.Mock implements _i2.WebChromeClient {
           as _i8.Future<void>);
 
   @override
+  _i8.Future<void> setSynchronousReturnValueForOnCreateWindow(bool? value) =>
+      (super.noSuchMethod(
+            Invocation.method(#setSynchronousReturnValueForOnCreateWindow, [value]),
+            returnValue: _i8.Future<void>.value(),
+            returnValueForMissingStub: _i8.Future<void>.value(),
+          )
+          as _i8.Future<void>);
+
+  @override
   _i2.WebChromeClient pigeon_copy() =>
       (super.noSuchMethod(
             Invocation.method(#pigeon_copy, []),

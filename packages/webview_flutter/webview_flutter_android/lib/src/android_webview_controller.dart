@@ -136,14 +136,27 @@ class AndroidWebViewPermissionResourceType extends WebViewPermissionResourceType
 /// Implementation of the [PlatformWebViewController] with the Android WebView API.
 class AndroidWebViewController extends PlatformWebViewController {
   /// Creates a new [AndroidWebViewController].
-  AndroidWebViewController(PlatformWebViewControllerCreationParams params)
-    : super.implementation(
-        params is AndroidWebViewControllerCreationParams
-            ? params
-            : AndroidWebViewControllerCreationParams.fromPlatformWebViewControllerCreationParams(
-                params,
-              ),
-      ) {
+  AndroidWebViewController(PlatformWebViewControllerCreationParams params) : this._(params);
+
+  /// Creates a controller for a new window requested by the web content.
+  ///
+  /// The window wraps [nativeWebView] instead of creating a new native `WebView`.
+  AndroidWebViewController._window(
+    android_webview.WebView nativeWebView,
+    PlatformWebViewControllerCreationParams params,
+  ) : this._(params, nativeWebView: nativeWebView);
+
+  AndroidWebViewController._(
+    PlatformWebViewControllerCreationParams params, {
+    android_webview.WebView? nativeWebView,
+  }) : _windowWebView = nativeWebView,
+       super.implementation(
+         params is AndroidWebViewControllerCreationParams
+             ? params
+             : AndroidWebViewControllerCreationParams.fromPlatformWebViewControllerCreationParams(
+                 params,
+               ),
+       ) {
     _webView.settings.setDomStorageEnabled(true);
     _webView.settings.setJavaScriptCanOpenWindowsAutomatically(true);
     _webView.settings.setSupportMultipleWindows(true);
@@ -159,17 +172,22 @@ class AndroidWebViewController extends PlatformWebViewController {
       params as AndroidWebViewControllerCreationParams;
 
   /// The native [android_webview.WebView] being controlled.
-  late final android_webview.WebView _webView = android_webview.WebView(
-    onScrollChanged: withWeakReferenceTo(this, (
-      WeakReference<AndroidWebViewController> weakReference,
-    ) {
-      return (_, int left, int top, int oldLeft, int oldTop) async {
-        final void Function(ScrollPositionChange)? callback =
-            weakReference.target?._onScrollPositionChangedCallback;
-        callback?.call(ScrollPositionChange(left.toDouble(), top.toDouble()));
-      };
-    }),
-  );
+  late final android_webview.WebView _webView =
+      _windowWebView ??
+      android_webview.WebView(
+        onScrollChanged: withWeakReferenceTo(this, (
+          WeakReference<AndroidWebViewController> weakReference,
+        ) {
+          return (_, int left, int top, int oldLeft, int oldTop) async {
+            final void Function(ScrollPositionChange)? callback =
+                weakReference.target?._onScrollPositionChangedCallback;
+            callback?.call(ScrollPositionChange(left.toDouble(), top.toDouble()));
+          };
+        }),
+      );
+
+  /// The native `WebView` created by the platform for a new window, if any.
+  final android_webview.WebView? _windowWebView;
 
   late final android_webview.WebChromeClient _webChromeClient = android_webview.WebChromeClient(
     onProgressChanged: withWeakReferenceTo(this, (
@@ -361,6 +379,25 @@ class AndroidWebViewController extends PlatformWebViewController {
         return '';
       };
     }),
+    onCreateWindow: withWeakReferenceTo(this, (
+      WeakReference<AndroidWebViewController> weakReference,
+    ) {
+      return (_, _, android_webview.WebView newWebView, bool isDialog, bool isUserGesture) async {
+        final AndroidWebViewController? controller = weakReference.target;
+        final Future<void> Function(AndroidWebViewController window)? callback =
+            controller?._onCreateWindow;
+        if (controller == null || callback == null) {
+          // Throwing makes the platform destroy the new window.
+          throw StateError('No callback was registered to handle new windows.');
+        }
+        await callback(AndroidWebViewController._window(newWebView, controller.params));
+      };
+    }),
+    onCloseWindow: withWeakReferenceTo(this, (
+      WeakReference<AndroidWebViewController> weakReference,
+    ) {
+      return (_, _) => weakReference.target?._onCloseWindow?.call();
+    }),
   );
 
   /// The native [android_webview.FlutterAssetManager] allows managing assets.
@@ -391,6 +428,10 @@ class AndroidWebViewController extends PlatformWebViewController {
   Future<String> Function(JavaScriptTextInputDialogRequest request)? _onJavaScriptPrompt;
 
   void Function(ScrollPositionChange scrollPositionChange)? _onScrollPositionChangedCallback;
+
+  Future<void> Function(AndroidWebViewController window)? _onCreateWindow;
+
+  void Function()? _onCloseWindow;
 
   /// Sets the file access permission for the web view.
   ///
@@ -713,6 +754,40 @@ class AndroidWebViewController extends PlatformWebViewController {
     return _webChromeClient.setSynchronousReturnValueForOnConsoleMessage(
       _onConsoleLogCallback != null,
     );
+  }
+
+  /// Sets the callback that receives a new window requested by the web content,
+  /// for example through `window.open` or a link with `target="_blank"`.
+  ///
+  /// [onCreateWindow] is called with a new [AndroidWebViewController] wrapping a
+  /// native `WebView` that keeps the connection to the opener page (such as
+  /// `window.opener`). The new window does not start loading until the
+  /// returned [Future] completes, so the app should configure the controller
+  /// (for example [setJavaScriptMode] and a navigation delegate), mount it in a
+  /// [WebViewWidget], and wait for a frame to be laid out before completing the
+  /// [Future]. If the [Future] completes with an error the new window is
+  /// destroyed. Settings other than the defaults of every controller, such as the
+  /// JavaScript mode, are not inherited from the opener and must be set again.
+  ///
+  /// Use [setOnCloseWindow] on the new controller to be notified when the page
+  /// in the new window calls `window.close()`.
+  ///
+  /// If this is not set (or set to `null`), a new window is not created and its
+  /// first url is loaded in this web view instead.
+  Future<void> setOnCreateWindow(
+    Future<void> Function(AndroidWebViewController window)? onCreateWindow,
+  ) async {
+    _onCreateWindow = onCreateWindow;
+    return _webChromeClient.setSynchronousReturnValueForOnCreateWindow(onCreateWindow != null);
+  }
+
+  /// Sets the callback that is notified when the web content in this web view
+  /// calls `window.close()`.
+  ///
+  /// This is mostly useful on the controller of a window received through
+  /// [setOnCreateWindow], so the app can remove the window from the screen.
+  Future<void> setOnCloseWindow(void Function()? onCloseWindow) async {
+    _onCloseWindow = onCloseWindow;
   }
 
   @override

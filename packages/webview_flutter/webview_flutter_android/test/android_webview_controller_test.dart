@@ -2,6 +2,8 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -317,6 +319,193 @@ void main() {
       verify(mockWebSettings.setLoadWithOverviewMode(true)).called(1);
       verify(mockWebSettings.setSupportMultipleWindows(true)).called(1);
       verify(mockWebSettings.setUseWideViewPort(false)).called(1);
+    });
+
+    group('multiple windows', () {
+      // Captured callbacks of every created `WebChromeClient`, in creation order.
+      late List<
+        ({
+          Future<void> Function(
+            android_webview.WebChromeClient,
+            android_webview.WebView,
+            android_webview.WebView,
+            bool,
+            bool,
+          )?
+          onCreateWindow,
+          void Function(android_webview.WebChromeClient, android_webview.WebView)? onCloseWindow,
+        })
+      >
+      createdClients;
+      late MockWebChromeClient mockWebChromeClient;
+      late AndroidWebViewController controller;
+
+      setUp(() {
+        createdClients = [];
+        mockWebChromeClient = MockWebChromeClient();
+        controller = createControllerWithMocks(
+          createWebChromeClient:
+              ({
+                dynamic onProgressChanged,
+                dynamic onShowFileChooser,
+                dynamic onGeolocationPermissionsShowPrompt,
+                dynamic onGeolocationPermissionsHidePrompt,
+                dynamic onPermissionRequest,
+                dynamic onShowCustomView,
+                dynamic onHideCustomView,
+                dynamic onConsoleMessage,
+                dynamic onJsAlert,
+                dynamic onJsConfirm,
+                dynamic onJsPrompt,
+                Future<void> Function(
+                  android_webview.WebChromeClient,
+                  android_webview.WebView,
+                  android_webview.WebView,
+                  bool,
+                  bool,
+                )?
+                onCreateWindow,
+                void Function(android_webview.WebChromeClient, android_webview.WebView)?
+                onCloseWindow,
+              }) {
+                createdClients.add((onCreateWindow: onCreateWindow, onCloseWindow: onCloseWindow));
+                return mockWebChromeClient;
+              },
+        );
+      });
+
+      Future<AndroidWebViewController> openWindow(android_webview.WebView popup) async {
+        late AndroidWebViewController window;
+        await controller.setOnCreateWindow((AndroidWebViewController w) async => window = w);
+        await createdClients.first.onCreateWindow!(
+          mockWebChromeClient,
+          MockWebView(),
+          popup,
+          false,
+          true,
+        );
+        return window;
+      }
+
+      test('setOnCreateWindow with a callback enables the native handling', () async {
+        await controller.setOnCreateWindow((AndroidWebViewController window) async {});
+
+        verify(mockWebChromeClient.setSynchronousReturnValueForOnCreateWindow(true));
+      });
+
+      test('setOnCreateWindow with null disables the native handling', () async {
+        await controller.setOnCreateWindow(null);
+
+        verify(mockWebChromeClient.setSynchronousReturnValueForOnCreateWindow(false));
+      });
+
+      test('never enables the native handling unless setOnCreateWindow is called', () {
+        verifyNever(mockWebChromeClient.setSynchronousReturnValueForOnCreateWindow(true));
+        verifyNever(mockWebChromeClient.setSynchronousReturnValueForOnCreateWindow(false));
+      });
+
+      test('onCreateWindow gives the app a controller wrapping the new native WebView', () async {
+        final popup = MockWebView();
+        when(popup.settings).thenReturn(MockWebSettings());
+
+        final AndroidWebViewController window = await openWindow(popup);
+        await window.setBackgroundColor(const Color(0xFF123456));
+
+        verify(popup.setBackgroundColor(0xFF123456));
+      });
+
+      test('onCreateWindow waits for the app callback to complete', () async {
+        final popup = MockWebView();
+        when(popup.settings).thenReturn(MockWebSettings());
+        final completer = Completer<void>();
+        await controller.setOnCreateWindow((AndroidWebViewController w) => completer.future);
+
+        var done = false;
+        final Future<void> result = createdClients
+            .first
+            .onCreateWindow!(mockWebChromeClient, MockWebView(), popup, false, true)
+            .then((_) => done = true);
+        await Future<void>.delayed(Duration.zero);
+        expect(done, isFalse);
+
+        completer.complete();
+        await result;
+        expect(done, isTrue);
+      });
+
+      test('onCreateWindow applies the default settings and clients to the popup', () async {
+        final popup = MockWebView();
+        final popupSettings = MockWebSettings();
+        when(popup.settings).thenReturn(popupSettings);
+
+        await openWindow(popup);
+
+        verify(popupSettings.setDomStorageEnabled(true));
+        verify(popupSettings.setSupportMultipleWindows(true));
+        verify(popup.setWebChromeClient(any));
+      });
+
+      test('onCreateWindow throws when no callback is registered', () async {
+        expect(
+          createdClients.first.onCreateWindow!(
+            mockWebChromeClient,
+            MockWebView(),
+            MockWebView(),
+            false,
+            true,
+          ),
+          throwsStateError,
+        );
+      });
+
+      test('onCreateWindow rethrows an error of the app callback', () async {
+        final popup = MockWebView();
+        when(popup.settings).thenReturn(MockWebSettings());
+        await controller.setOnCreateWindow(
+          (AndroidWebViewController w) async => throw StateError('boom'),
+        );
+
+        expect(
+          createdClients.first.onCreateWindow!(
+            mockWebChromeClient,
+            MockWebView(),
+            popup,
+            false,
+            true,
+          ),
+          throwsStateError,
+        );
+      });
+
+      test('onCloseWindow of the popup fires the popup controller callback', () async {
+        final popup = MockWebView();
+        when(popup.settings).thenReturn(MockWebSettings());
+        final AndroidWebViewController window = await openWindow(popup);
+        var closed = 0;
+        await window.setOnCloseWindow(() => closed++);
+
+        // The popup controller created its own chrome client.
+        createdClients.last.onCloseWindow!(mockWebChromeClient, popup);
+
+        expect(closed, 1);
+      });
+
+      test('onCloseWindow does not throw without a callback', () {
+        expect(
+          () => createdClients.first.onCloseWindow!(mockWebChromeClient, MockWebView()),
+          returnsNormally,
+        );
+      });
+
+      test('onCloseWindow does not fire after the callback was removed', () async {
+        var closed = 0;
+        await controller.setOnCloseWindow(() => closed++);
+        await controller.setOnCloseWindow(null);
+
+        createdClients.first.onCloseWindow!(mockWebChromeClient, MockWebView());
+
+        expect(closed, 0);
+      });
     });
 
     group('loadFile', () {
